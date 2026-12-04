@@ -1,0 +1,22 @@
+name: build
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: cargo build --release
+      - name: Publish exe to branch exe-out
+        shell: bash
+        run: |
+          mkdir out && cp target/release/orbitdrop.exe out/OrbitDrop.exe && cd out
+          git init -q -b exe-out
+          git config user.name github-actions && git config user.email actions@github.com
+          git add -A && git commit -qm "exe build"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" exe-out
