@@ -1,5 +1,7 @@
 name: build-exe
 on: workflow_dispatch
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: windows-latest
@@ -17,3 +19,15 @@ jobs:
           path: |
             artifacts/OrbitDrop-Portable.zip
             artifacts/publish/win-x64/OrbitDrop.exe
+      - name: Publish exe to branch exe-out (split in 40MB parts)
+        shell: bash
+        run: |
+          mkdir out && cp artifacts/OrbitDrop-Portable.zip out/ && cd out
+          split -b 40m -d OrbitDrop-Portable.zip part-
+          rm OrbitDrop-Portable.zip
+          sha256sum ../artifacts/OrbitDrop-Portable.zip > SHA.txt
+          ls -la
+          git init -q -b exe-out
+          git config user.name github-actions && git config user.email actions@github.com
+          git add -A && git commit -qm "exe build"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" exe-out
