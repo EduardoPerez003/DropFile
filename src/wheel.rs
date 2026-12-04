@@ -121,7 +121,7 @@ unsafe fn present_inner(hwnd: HWND, origin: (i32, i32), labels: &[String], hover
     SetBkMode(mem2, TRANSPARENT);
     SetTextColor(mem2, COLORREF(0x00FF_FFFF));
 
-    let font = CreateFontW(-16, 0, 0, 0, 600, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, 0, w!("Segoe UI"));
+    let font = CreateFontW(-16, 0, 0, 0, 600, 0, 0, 0, DEFAULT_CHARSET.0 as u32, OUT_DEFAULT_PRECIS.0 as u32, CLIP_DEFAULT_PRECIS.0 as u32, ANTIALIASED_QUALITY.0 as u32, 0, w!("Segoe UI"));
     let old_font = SelectObject(mem2, font);
     let rm = (R_IN + R_OUT) / 2.0;
     for (i, label) in labels.iter().enumerate() {
@@ -132,7 +132,7 @@ unsafe fn present_inner(hwnd: HWND, origin: (i32, i32), labels: &[String], hover
     SelectObject(mem2, old_font);
     DeleteObject(font);
 
-    let small = CreateFontW(-11, 0, 0, 0, 400, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, 0, w!("Segoe UI"));
+    let small = CreateFontW(-11, 0, 0, 0, 400, 0, 0, 0, DEFAULT_CHARSET.0 as u32, OUT_DEFAULT_PRECIS.0 as u32, CLIP_DEFAULT_PRECIS.0 as u32, ANTIALIASED_QUALITY.0 as u32, 0, w!("Segoe UI"));
     let old_small = SelectObject(mem2, small);
     draw_text(mem2, hint, c, c + 12.0, 44, 9);
     SelectObject(mem2, old_small);
