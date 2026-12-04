@@ -1,0 +1,19 @@
+name: build-exe
+on: workflow_dispatch
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Package
+        shell: pwsh
+        run: ./build/package.ps1 -SkipTests -SkipInstaller
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OrbitDrop-win-x64
+          path: |
+            artifacts/OrbitDrop-Portable.zip
+            artifacts/publish/win-x64/OrbitDrop.exe
