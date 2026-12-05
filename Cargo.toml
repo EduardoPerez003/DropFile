@@ -1,5 +1,7 @@
 [package]
-name = "orbitdrop"
+name = "dropfile"
+authors = ["Eduardo Perez"]
+description = "DropFile: arrastra archivos, toca Shift y conviértelos al instante"
 version = "0.1.0"
 edition = "2021"
 
@@ -38,3 +40,6 @@ lto = true
 codegen-units = 1
 panic = "abort"
 strip = true
+
+[build-dependencies]
+winresource = "0.1"

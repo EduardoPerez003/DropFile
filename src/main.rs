@@ -1,5 +1,5 @@
 #![windows_subsystem = "windows"]
-//! OrbitDrop: arrastra archivos, toca Shift y suéltalos sobre una porción de la rueda.
+//! DropFile: arrastra archivos, toca Shift y suéltalos sobre una porción de la rueda.
 //! Vive en la bandeja del sistema y usa muy poca memoria.
 
 mod actions;
@@ -325,7 +325,7 @@ pub fn on_drop(files: Vec<PathBuf>, x: i32, y: i32) {
             ),
             Ok(Outcome::Files(v)) => ("Listo".to_string(), format!("{} elementos creados", v.len())),
             Ok(Outcome::Message(m)) => ("Listo".to_string(), m),
-            Err(e) => ("OrbitDrop: error".to_string(), e),
+            Err(e) => ("DropFile: error".to_string(), e),
         };
         let boxed = Box::into_raw(Box::new((title, text)));
         unsafe {
@@ -367,17 +367,17 @@ fn reg(args: &[&str]) -> bool {
 }
 
 fn autostart_enabled() -> bool {
-    reg(&["query", RUN_KEY, "/v", "OrbitDrop"])
+    reg(&["query", RUN_KEY, "/v", "DropFile"])
 }
 
 fn set_autostart(on: bool) {
     if on {
         if let Ok(exe) = std::env::current_exe() {
             let value = format!("\"{}\"", exe.display());
-            reg(&["add", RUN_KEY, "/v", "OrbitDrop", "/t", "REG_SZ", "/d", &value, "/f"]);
+            reg(&["add", RUN_KEY, "/v", "DropFile", "/t", "REG_SZ", "/d", &value, "/f"]);
         }
     } else {
-        reg(&["delete", RUN_KEY, "/v", "OrbitDrop", "/f"]);
+        reg(&["delete", RUN_KEY, "/v", "DropFile", "/f"]);
     }
 }
 
@@ -566,7 +566,7 @@ fn main() {
 }
 
 unsafe fn run() -> Result<()> {
-    let _mutex = CreateMutexW(None, true, w!("Local\\OrbitDropSingleInstance"))?;
+    let _mutex = CreateMutexW(None, true, w!("Local\\DropFileSingleInstance"))?;
     if GetLastError() == ERROR_ALREADY_EXISTS {
         return Ok(());
     }
@@ -579,7 +579,7 @@ unsafe fn run() -> Result<()> {
         cbSize: std::mem::size_of::<WNDCLASSEXW>() as u32,
         lpfnWndProc: Some(main_proc),
         hInstance: hinst,
-        lpszClassName: w!("OrbitDropMain"),
+        lpszClassName: w!("DropFileMain"),
         ..Default::default()
     });
     RegisterClassExW(&WNDCLASSEXW {
@@ -587,15 +587,15 @@ unsafe fn run() -> Result<()> {
         lpfnWndProc: Some(wheel_proc),
         hInstance: hinst,
         hCursor: cursor,
-        lpszClassName: w!("OrbitDropWheel"),
+        lpszClassName: w!("DropFileWheel"),
         ..Default::default()
     });
 
-    let main_wnd = CreateWindowExW(WINDOW_EX_STYLE(0), w!("OrbitDropMain"), w!("OrbitDrop"), WS_OVERLAPPED, 0, 0, 0, 0, None, None, hinst, None)?;
+    let main_wnd = CreateWindowExW(WINDOW_EX_STYLE(0), w!("DropFileMain"), w!("DropFile"), WS_OVERLAPPED, 0, 0, 0, 0, None, None, hinst, None)?;
     let wheel_wnd = CreateWindowExW(
         WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
-        w!("OrbitDropWheel"),
-        w!("OrbitDropWheel"),
+        w!("DropFileWheel"),
+        w!("DropFileWheel"),
         WS_POPUP,
         0,
         0,
@@ -608,12 +608,13 @@ unsafe fn run() -> Result<()> {
     )?;
     MAIN.store(h2i(main_wnd), Relaxed);
 
-    let icon = wheel::make_icon();
+    // Icono incrustado en el .exe (assets/dropfile.ico); si faltara, uno dibujado en código.
+    let icon = LoadIconW(hinst, PCWSTR(1usize as *const u16)).unwrap_or_else(|_| wheel::make_icon());
     let mut nid = tray_data(main_wnd);
     nid.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
     nid.uCallbackMessage = WM_TRAY;
     nid.hIcon = icon;
-    copy_wide(&mut nid.szTip, "OrbitDrop: arrastra archivos y toca Shift");
+    copy_wide(&mut nid.szTip, "DropFile: arrastra archivos y toca Shift");
     let _ = Shell_NotifyIconW(NIM_ADD, &nid);
 
     let mode = Mode::Convert;
@@ -628,7 +629,7 @@ unsafe fn run() -> Result<()> {
     let keys = SetWindowsHookExW(WH_KEYBOARD_LL, Some(key_hook), hinst, 0)?;
 
     trim_memory();
-    balloon(main_wnd, "OrbitDrop activo", "Arrastra archivos y toca Shift para abrir la rueda.");
+    balloon(main_wnd, "DropFile activo", "Arrastra archivos y toca Shift para abrir la rueda.");
 
     let mut msg = MSG::default();
     while GetMessageW(&mut msg, None, 0, 0).as_bool() {
