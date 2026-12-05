@@ -11,7 +11,7 @@ use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicIsize, Ordering::Relaxed};
 
-use actions::{is_image, Action, Mode, Outcome, ACTIONS};
+use actions::{applies, human, Action, Mode, Outcome, ACTIONS};
 use windows::core::*;
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::*;
@@ -33,6 +33,7 @@ const ID_PAUSE: u32 = 1;
 const ID_AUTOSTART: u32 = 2;
 const ID_EXIT: u32 = 3;
 const TIMER_HIDE: usize = 1;
+const TIMER_DWELL: usize = 2;
 const RUN_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
 
 // Estado que leen los hooks (deben ser rapidísimos, por eso son atómicos).
@@ -52,15 +53,27 @@ fn i2h(i: isize) -> HWND {
     HWND(i as _)
 }
 
+#[derive(Clone)]
+struct Slot {
+    label: &'static str,
+    action: &'static Action,
+    arg: &'static str,
+    has_sub: bool,
+}
+
 struct App {
     main: HWND,
     wheel: HWND,
     icon: HICON,
     mode: Mode,
     files: Vec<PathBuf>,
-    items: Vec<&'static Action>,
+    slots: Vec<Slot>,
+    /// Some(acción) = se está viendo su submenú.
+    parent: Option<&'static Action>,
     hover: Option<usize>,
+    in_center: bool,
     origin: (i32, i32),
+    info: (String, String),
 }
 
 thread_local! {
@@ -72,20 +85,16 @@ fn app<R>(f: impl FnOnce(&mut App) -> R) -> Option<R> {
     APP.with(|a| a.try_borrow_mut().ok().and_then(|mut g| g.as_mut().map(f)))
 }
 
-fn items_for(mode: Mode, files: &[PathBuf]) -> Vec<&'static Action> {
-    let imgs = files.iter().all(|f| is_image(f));
-    ACTIONS.iter().filter(|a| a.mode == mode && (!a.images_only || imgs)).collect()
+fn slots_top(mode: Mode, files: &[PathBuf]) -> Vec<Slot> {
+    ACTIONS
+        .iter()
+        .filter(|a| a.mode == mode && (files.is_empty() || applies(a, files)))
+        .map(|a| Slot { label: a.label, action: a, arg: a.arg, has_sub: !a.sub.is_empty() })
+        .collect()
 }
 
-/// El modo pedido, o el siguiente que tenga opciones.
-fn usable_mode(mut mode: Mode, files: &[PathBuf]) -> Mode {
-    for _ in 0..Mode::ALL.len() {
-        if !items_for(mode, files).is_empty() {
-            return mode;
-        }
-        mode = next_mode(mode);
-    }
-    mode
+fn slots_sub(a: &'static Action) -> Vec<Slot> {
+    a.sub.iter().map(|(label, arg)| Slot { label, action: a, arg, has_sub: false }).collect()
 }
 
 fn next_mode(mode: Mode) -> Mode {
@@ -93,10 +102,69 @@ fn next_mode(mode: Mode) -> Mode {
     Mode::ALL[(i + 1) % Mode::ALL.len()]
 }
 
+/// El modo pedido, o el siguiente que tenga opciones.
+fn usable_mode(mut mode: Mode, files: &[PathBuf]) -> Mode {
+    for _ in 0..Mode::ALL.len() {
+        if !slots_top(mode, files).is_empty() {
+            return mode;
+        }
+        mode = next_mode(mode);
+    }
+    mode
+}
+
+/// Vuelve a la vista principal del modo actual.
+fn rebuild(a: &mut App) {
+    a.parent = None;
+    a.mode = usable_mode(a.mode, &a.files);
+    a.slots = slots_top(a.mode, &a.files);
+    a.hover = None;
+    a.in_center = false;
+}
+
+fn ellipsize(s: &str, max: usize) -> String {
+    if s.chars().count() <= max {
+        s.to_string()
+    } else {
+        let head: String = s.chars().take(max.saturating_sub(1)).collect();
+        format!("{head}…")
+    }
+}
+
+fn describe(files: &[PathBuf]) -> (String, String) {
+    if files.is_empty() {
+        return ("Suelta aquí".into(), "".into());
+    }
+    let total: u64 = files.iter().filter_map(|f| std::fs::metadata(f).ok()).filter(|m| m.is_file()).map(|m| m.len()).sum();
+    let big = if files.iter().all(|f| f.is_dir()) { "Carpeta".to_string() } else { human(total) };
+    let small = if files.len() == 1 {
+        ellipsize(&files[0].file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(), 15)
+    } else {
+        format!("{} elementos", files.len())
+    };
+    (big, small)
+}
+
 fn redraw() {
-    let snap = app(|a| (a.wheel, a.items.iter().map(|x| x.label.to_string()).collect::<Vec<_>>(), a.hover, a.mode, a.origin));
-    if let Some((wnd, labels, hover, mode, origin)) = snap {
-        wheel::present(wnd, origin, &labels, hover, mode.name(), "Shift: cambiar");
+    let snap = app(|a| {
+        let labels = a.slots.iter().map(|s| (s.label.to_string(), s.has_sub)).collect::<Vec<_>>();
+        let mode_idx = Mode::ALL.iter().position(|m| *m == a.mode).unwrap_or(0);
+        let hovered = a.hover.and_then(|i| a.slots.get(i).cloned());
+        let (caps, big, small) = match (&hovered, a.parent) {
+            (Some(s), Some(p)) => (p.label.to_string(), s.label.to_string(), "Suelta para aplicar".to_string()),
+            (Some(s), None) if s.has_sub => (a.mode.name().to_string(), s.label.to_string(), "Espera para ver más".to_string()),
+            (Some(s), None) => (
+                a.mode.name().to_string(),
+                s.label.to_string(),
+                if a.mode == Mode::Convert { format!("Convertir a {}", s.label) } else { "Suelta para aplicar".to_string() },
+            ),
+            (None, Some(p)) => (a.mode.name().to_string(), p.label.to_string(), "Centro: volver".to_string()),
+            (None, None) => (a.mode.name().to_string(), a.info.0.clone(), a.info.1.clone()),
+        };
+        (a.wheel, a.origin, wheel::View { labels, hover: a.hover, caps, big, small, mode_idx })
+    });
+    if let Some((wnd, origin, view)) = snap {
+        wheel::present(wnd, origin, &view);
     }
 }
 
@@ -123,9 +191,8 @@ fn show_wheel() {
 
         let wnd = app(|a| {
             a.files.clear();
-            a.mode = usable_mode(a.mode, &a.files);
-            a.items = items_for(a.mode, &a.files);
-            a.hover = None;
+            rebuild(a);
+            a.info = describe(&a.files);
             a.origin = (x, y);
             a.wheel
         });
@@ -139,11 +206,12 @@ fn show_wheel() {
 
 fn hide_wheel() {
     VISIBLE.store(false, Relaxed);
-    if let Some(wnd) = app(|a| {
-        a.hover = None;
-        a.wheel
+    if let Some((wnd, main)) = app(|a| {
+        rebuild(a);
+        (a.wheel, a.main)
     }) {
         unsafe {
+            let _ = KillTimer(main, TIMER_DWELL);
             let _ = ShowWindow(wnd, SW_HIDE);
         }
     }
@@ -155,25 +223,83 @@ pub fn on_enter(files: Vec<PathBuf>) {
         return;
     }
     app(|a| {
+        a.info = describe(&files);
         a.files = files;
-        a.mode = usable_mode(a.mode, &a.files);
-        a.items = items_for(a.mode, &a.files);
-        a.hover = None;
+        rebuild(a);
     });
     redraw();
 }
 
-fn hover_at(a: &App, x: i32, y: i32) -> Option<usize> {
+/// (porción, está en el centro)
+fn hover_at(a: &App, x: i32, y: i32) -> (Option<usize>, bool) {
     let c = wheel::S as f32 / 2.0;
-    wheel::hit(a.items.len(), x as f32 - (a.origin.0 as f32 + c), y as f32 - (a.origin.1 as f32 + c))
+    let (dx, dy) = (x as f32 - (a.origin.0 as f32 + c), y as f32 - (a.origin.1 as f32 + c));
+    (wheel::hit(a.slots.len(), dx, dy), wheel::in_center(dx, dy))
 }
 
 pub fn on_over(x: i32, y: i32) {
-    let changed = app(|a| {
-        let h = hover_at(a, x, y);
-        let changed = h != a.hover;
+    let r = app(|a| {
+        let (h, center) = hover_at(a, x, y);
+        let changed = h != a.hover || center != a.in_center;
         a.hover = h;
-        changed
+        a.in_center = center;
+        // Mantener sobre una opción con "···" abre su submenú; mantener en el centro dentro de uno, vuelve.
+        let dwell = (a.parent.is_none() && h.is_some_and(|i| a.slots[i].has_sub)) || (a.parent.is_some() && center);
+        (changed, dwell, a.main)
+    });
+    if let Some((changed, dwell, main)) = r {
+        if changed {
+            unsafe {
+                if dwell {
+                    SetTimer(main, TIMER_DWELL, 450, None);
+                } else {
+                    let _ = KillTimer(main, TIMER_DWELL);
+                }
+            }
+            redraw();
+        }
+    }
+}
+
+pub fn on_leave() {
+    let r = app(|a| {
+        let changed = a.hover.take().is_some() || a.in_center;
+        a.in_center = false;
+        (changed, a.main)
+    });
+    if let Some((changed, main)) = r {
+        unsafe {
+            let _ = KillTimer(main, TIMER_DWELL);
+        }
+        if changed {
+            redraw();
+        }
+    }
+}
+
+/// Se cumplió el tiempo de espera sobre una opción: entrar o salir del submenú.
+fn dwell_elapsed() {
+    let changed = app(|a| {
+        if let Some(p) = a.parent {
+            if a.in_center {
+                let _ = p;
+                a.parent = None;
+                a.slots = slots_top(a.mode, &a.files);
+                a.hover = None;
+                return true;
+            }
+        } else if let Some(i) = a.hover {
+            if let Some(slot) = a.slots.get(i).cloned() {
+                if slot.has_sub {
+                    a.parent = Some(slot.action);
+                    a.slots = slots_sub(slot.action);
+                    a.hover = None;
+                    a.in_center = false;
+                    return true;
+                }
+            }
+        }
+        false
     })
     .unwrap_or(false);
     if changed {
@@ -181,30 +307,23 @@ pub fn on_over(x: i32, y: i32) {
     }
 }
 
-pub fn on_leave() {
-    let changed = app(|a| a.hover.take().is_some()).unwrap_or(false);
-    if changed {
-        redraw();
-    }
-}
-
 pub fn on_drop(files: Vec<PathBuf>, x: i32, y: i32) {
     let job = app(|a| {
-        let action = hover_at(a, x, y).and_then(|i| a.items.get(i).copied());
+        let slot = hover_at(a, x, y).0.and_then(|i| a.slots.get(i).cloned());
         let files = if files.is_empty() { a.files.clone() } else { files };
-        action.map(|act| (act, files, a.main))
+        slot.map(|s| (s, files, a.main))
     })
     .flatten();
     hide_wheel();
-    let Some((act, files, main)) = job else { return };
+    let Some((slot, files, main)) = job else { return };
     let main = h2i(main);
     std::thread::spawn(move || {
-        let (title, text) = match (act.run)(&files) {
+        let (title, text) = match (slot.action.run)(&files, slot.arg) {
             Ok(Outcome::Files(v)) if v.len() == 1 => (
                 "Listo".to_string(),
                 format!("Creado: {}", v[0].file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()),
             ),
-            Ok(Outcome::Files(v)) => ("Listo".to_string(), format!("{} archivos creados", v.len())),
+            Ok(Outcome::Files(v)) => ("Listo".to_string(), format!("{} elementos creados", v.len())),
             Ok(Outcome::Message(m)) => ("Listo".to_string(), m),
             Err(e) => ("OrbitDrop: error".to_string(), e),
         };
@@ -316,14 +435,13 @@ unsafe extern "system" fn main_proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) 
                 app(|a| {
                     let mut m = next_mode(a.mode);
                     for _ in 0..Mode::ALL.len() {
-                        if !items_for(m, &a.files).is_empty() {
+                        if !slots_top(m, &a.files).is_empty() {
                             break;
                         }
                         m = next_mode(m);
                     }
                     a.mode = m;
-                    a.items = items_for(m, &a.files);
-                    a.hover = None;
+                    rebuild(a);
                 });
                 redraw();
             }
@@ -341,9 +459,14 @@ unsafe extern "system" fn main_proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) 
             LRESULT(0)
         }
         WM_TIMER => {
-            let _ = KillTimer(hwnd, TIMER_HIDE);
-            if VISIBLE.load(Relaxed) {
-                hide_wheel();
+            if w.0 == TIMER_DWELL {
+                let _ = KillTimer(hwnd, TIMER_DWELL);
+                dwell_elapsed();
+            } else {
+                let _ = KillTimer(hwnd, TIMER_HIDE);
+                if VISIBLE.load(Relaxed) {
+                    hide_wheel();
+                }
             }
             LRESULT(0)
         }
@@ -495,7 +618,7 @@ unsafe fn run() -> Result<()> {
 
     let mode = Mode::Convert;
     APP.with(|a| {
-        *a.borrow_mut() = Some(App { main: main_wnd, wheel: wheel_wnd, icon, mode, files: vec![], items: items_for(mode, &[]), hover: None, origin: (0, 0) })
+        *a.borrow_mut() = Some(App { main: main_wnd, wheel: wheel_wnd, icon, mode, files: vec![], slots: slots_top(mode, &[]), parent: None, hover: None, in_center: false, origin: (0, 0), info: (String::new(), String::new()) })
     });
 
     let target: IDropTarget = dropt::DropTarget.into();
