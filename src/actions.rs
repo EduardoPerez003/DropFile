@@ -82,7 +82,13 @@ macro_rules! act {
 
 const IMG: &[Kind] = &[Kind::Image];
 const ARC: &[Kind] = &[Kind::Archive];
+const PDF: &[Kind] = &[Kind::Pdf];
+const VID: &[Kind] = &[Kind::Video];
+const AUD: &[Kind] = &[Kind::Audio];
+const DOC: &[Kind] = &[Kind::Doc];
 const ANY: &[Kind] = &[];
+
+const AUDIO_FORMATS: &[(&str, &str)] = &[("MP3", "mp3"), ("M4A", "m4a"), ("WAV", "wav"), ("WMA", "wma"), ("FLAC", "flac")];
 
 const FOLDERS: &[(&str, &str)] = &[("Escritorio", "Desktop"), ("Documentos", "Documents"), ("Descargas", "Downloads"), ("Imágenes", "Pictures")];
 
@@ -103,14 +109,40 @@ pub static ACTIONS: &[Action] = &[
     act!("Blanco y negro", Mode::Tools, IMG, grayscale, ""),
     act!("Sin metadatos", Mode::Tools, IMG, strip_metadata, ""),
     act!("Unir en PDF", Mode::Tools, IMG, merge_pdf, ""),
-    // --- Herramientas: comprimidos ---
+    // --- PDF ---
+    act!("PNG", Mode::Convert, PDF, pdf_to_images, "png"),
+    act!("JPG", Mode::Convert, PDF, pdf_to_images, "jpg"),
+    act!("Unir", Mode::Tools, PDF, pdf_merge, ""),
+    act!("Dividir", Mode::Tools, PDF, pdf_split, ""),
+    act!("Girar", Mode::Tools, PDF, pdf_rotate, "90", &[("Derecha", "90"), ("Izquierda", "270"), ("180°", "180")]),
+    act!("Comprimir", Mode::Tools, PDF, pdf_compress, ""),
+    // --- Vídeo ---
+    act!("MP4", Mode::Convert, VID, video_to, "mp4"),
+    act!("WMV", Mode::Convert, VID, video_to, "wmv"),
+    act!("GIF", Mode::Convert, VID, video_to_gif, ""),
+    act!("Audio", Mode::Convert, VID, audio_to, "mp3", AUDIO_FORMATS),
+    act!("Comprimir", Mode::Tools, VID, video_compress, "720", &[("1080p", "1080"), ("720p", "720"), ("480p", "480"), ("240p", "240")]),
+    // --- Audio ---
+    act!("MP3", Mode::Convert, AUD, audio_to, "mp3"),
+    act!("M4A", Mode::Convert, AUD, audio_to, "m4a"),
+    act!("WAV", Mode::Convert, AUD, audio_to, "wav"),
+    act!("WMA", Mode::Convert, AUD, audio_to, "wma"),
+    act!("FLAC", Mode::Convert, AUD, audio_to, "flac"),
+    act!("Comprimir", Mode::Tools, AUD, audio_compress, "96", &[("128 kbps", "128"), ("96 kbps", "96"), ("64 kbps", "64"), ("32 kbps", "32")]),
+    act!("Mono / Estéreo", Mode::Tools, AUD, audio_channels, "1", &[("Mono", "1"), ("Estéreo", "2")]),
+    // --- Documentos ---
+    act!("PDF", Mode::Convert, DOC, doc_to_pdf, ""),
+    // --- Comprimidos ---
+    act!("ZIP", Mode::Convert, ARC, repack, "zip"),
+    act!("TAR", Mode::Convert, ARC, repack, "tar"),
+    act!("TAR.GZ", Mode::Convert, ARC, repack, "tar.gz"),
     act!("Extraer", Mode::Tools, ARC, extract, ""),
     // --- Acciones: cualquier archivo ---
     act!("Copiar ruta", Mode::Actions, ANY, copy_path, "full", &[("Ruta", "full"), ("Nombre", "name")]),
     act!("Mostrar", Mode::Actions, ANY, show_in_folder, ""),
     act!("Copiar a", Mode::Actions, ANY, copy_to, "Desktop", FOLDERS),
     act!("Mover a", Mode::Actions, ANY, move_to, "Desktop", FOLDERS),
-    act!("Zip", Mode::Actions, ANY, zip_files, ""),
+    act!("Archivar", Mode::Actions, ANY, archive, "zip", &[("ZIP", "zip"), ("TAR", "tar"), ("TAR.GZ", "tar.gz"), ("GZ", "gz")]),
     act!("Terminal", Mode::Actions, ANY, terminal, ""),
     act!("Fondo", Mode::Actions, IMG, wallpaper, ""),
 ];
@@ -126,12 +158,12 @@ pub fn kind_of(p: &Path) -> Kind {
         return Kind::Folder;
     }
     match ext_of(p).as_str() {
-        "png" | "jpg" | "jpeg" | "jfif" | "webp" | "bmp" | "gif" | "tif" | "tiff" | "ico" => Kind::Image,
+        "png" | "jpg" | "jpeg" | "jfif" | "webp" | "bmp" | "gif" | "tif" | "tiff" | "ico" | "svg" | "heic" | "heif" | "avif" | "jxl" | "cr2" | "cr3" | "nef" | "arw" | "dng" | "orf" | "rw2" => Kind::Image,
         "pdf" => Kind::Pdf,
         "mp4" | "m4v" | "mov" | "wmv" | "avi" | "mkv" | "webm" => Kind::Video,
         "mp3" | "wav" | "m4a" | "flac" | "wma" | "aac" | "ogg" => Kind::Audio,
         "zip" | "tar" | "gz" | "tgz" => Kind::Archive,
-        "doc" | "docx" | "xls" | "xlsx" | "ppt" | "pptx" => Kind::Doc,
+        "doc" | "docx" | "xls" | "xlsx" | "ppt" | "pptx" | "cdr" => Kind::Doc,
         _ => Kind::Other,
     }
 }
@@ -283,6 +315,35 @@ fn save_image(img: &DynamicImage, out: &Path, quality: u8) -> Result<(), String>
     }
 }
 
+/// Abre una imagen: formatos propios, SVG, y lo que Windows sepa leer (HEIC, AVIF, RAW...).
+fn load_image(path: &Path) -> Result<DynamicImage, String> {
+    match ext_of(path).as_str() {
+        "svg" => render_svg(path),
+        "heic" | "heif" | "avif" | "jxl" | "cr2" | "cr3" | "nef" | "arw" | "dng" | "orf" | "rw2" => {
+            let (w, h, px) = winmedia::decode(path)?;
+            image::RgbaImage::from_raw(w, h, px).map(DynamicImage::ImageRgba8).ok_or_else(|| "Imagen no válida".to_string())
+        }
+        _ => image::open(path).map_err(err),
+    }
+}
+
+fn render_svg(path: &Path) -> Result<DynamicImage, String> {
+    let data = fs::read(path).map_err(err)?;
+    let tree = resvg::usvg::Tree::from_data(&data, &resvg::usvg::Options::default()).map_err(err)?;
+    let size = tree.size();
+    // al menos 1024 px en el lado mayor, para que el vector no salga borroso
+    let scale = (1024.0 / size.width().max(size.height())).max(1.0).min(8.0);
+    let (w, h) = ((size.width() * scale).ceil().max(1.0) as u32, (size.height() * scale).ceil().max(1.0) as u32);
+    let mut pix = resvg::tiny_skia::Pixmap::new(w, h).ok_or("SVG demasiado grande")?;
+    resvg::render(&tree, resvg::tiny_skia::Transform::from_scale(scale, scale), &mut pix.as_mut());
+    let mut img = image::RgbaImage::new(w, h);
+    for (dst, src) in img.pixels_mut().zip(pix.pixels()) {
+        let c = src.demultiply();
+        *dst = image::Rgba([c.red(), c.green(), c.blue(), c.alpha()]);
+    }
+    Ok(DynamicImage::ImageRgba8(img))
+}
+
 fn images(files: &[PathBuf]) -> impl Iterator<Item = &PathBuf> {
     files.iter().filter(|f| kind_of(f) == Kind::Image)
 }
@@ -293,7 +354,7 @@ fn transform(files: &[PathBuf], suffix: &str, force_ext: Option<&str>, quality: 
     for f in images(files) {
         let ext = force_ext.map(|e| e.to_string()).unwrap_or_else(|| ext_of(f));
         let out = unique(&dir_of(f), &format!("{} ({suffix})", stem_of(f)), &ext);
-        match image::open(f).map_err(err).and_then(|img| save_image(&op(img), &out, quality)) {
+        match load_image(f).and_then(|img| save_image(&op(img), &out, quality)) {
             Ok(()) => done.push(out),
             Err(e) => first_error = first_error.or(Some(format!("{}: {e}", name_of(f)))),
         }
@@ -305,7 +366,7 @@ fn convert(files: &[PathBuf], ext: &str) -> R {
     let (mut done, mut first_error) = (vec![], None);
     for f in images(files) {
         let out = unique(&dir_of(f), &stem_of(f), ext);
-        match image::open(f).map_err(err).and_then(|img| save_image(&img, &out, 92)) {
+        match load_image(f).and_then(|img| save_image(&img, &out, 92)) {
             Ok(()) => done.push(out),
             Err(e) => first_error = first_error.or(Some(format!("{}: {e}", name_of(f)))),
         }
@@ -352,7 +413,7 @@ fn compress(files: &[PathBuf], kb: &str) -> R {
     let (mut done, mut first_error) = (vec![], None);
     for f in images(files) {
         let result = (|| -> Result<PathBuf, String> {
-            let img = image::open(f).map_err(err)?;
+            let img = load_image(f)?;
             for scale in [1.0f32, 0.85, 0.7, 0.55, 0.4, 0.3, 0.2] {
                 let cur = if scale < 1.0 {
                     img.resize_exact(((img.width() as f32 * scale) as u32).max(1), ((img.height() as f32 * scale) as u32).max(1), FilterType::Lanczos3)
@@ -428,7 +489,7 @@ fn write_pdf(pages: &[(Vec<u8>, u32, u32)], out: &Path) -> Result<(), String> {
 }
 
 fn page_of(path: &Path) -> Result<(Vec<u8>, u32, u32), String> {
-    let img = image::open(path).map_err(err)?;
+    let img = load_image(path)?;
     Ok((encode_jpeg(&img, 90)?, img.width(), img.height()))
 }
 
@@ -511,17 +572,448 @@ fn add_to_zip(z: &mut zip::ZipWriter<File>, path: &Path, name: &str, opts: zip::
     Ok(())
 }
 
-fn zip_files(files: &[PathBuf], _: &str) -> R {
+/// Empaqueta `items` en `out_dir/<stem>.<fmt>`.
+fn pack_into(items: &[PathBuf], fmt: &str, out_dir: &Path, stem: &str) -> Result<PathBuf, String> {
+    let first = items.first().ok_or("No hay archivos")?;
+    match fmt {
+        "zip" => {
+            let out = unique(out_dir, stem, "zip");
+            let mut z = zip::ZipWriter::new(File::create(&out).map_err(err)?);
+            let opts = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+            for f in items {
+                add_to_zip(&mut z, f, &name_of(f), opts)?;
+            }
+            z.finish().map_err(err)?;
+            Ok(out)
+        }
+        "tar" | "tar.gz" => {
+            let out = unique(out_dir, stem, fmt);
+            let file = BufWriter::new(File::create(&out).map_err(err)?);
+            let add = |b: &mut tar::Builder<Box<dyn Write>>| -> Result<(), String> {
+                for f in items {
+                    if f.is_dir() {
+                        b.append_dir_all(name_of(f), f).map_err(err)?;
+                    } else {
+                        b.append_path_with_name(f, name_of(f)).map_err(err)?;
+                    }
+                }
+                b.finish().map_err(err)
+            };
+            let sink: Box<dyn Write> = if fmt == "tar" {
+                Box::new(file)
+            } else {
+                Box::new(flate2::write::GzEncoder::new(file, flate2::Compression::default()))
+            };
+            let mut b = tar::Builder::new(sink);
+            add(&mut b)?;
+            // cierra el compresor para que escriba el final
+            drop(b.into_inner().map_err(err)?);
+            Ok(out)
+        }
+        "gz" => {
+            if items.len() != 1 || first.is_dir() {
+                return Err("GZ comprime un solo archivo; para varios usa TAR.GZ".into());
+            }
+            let out = unique(out_dir, &name_of(first), "gz");
+            let mut enc = flate2::write::GzEncoder::new(BufWriter::new(File::create(&out).map_err(err)?), flate2::Compression::default());
+            std::io::copy(&mut File::open(first).map_err(err)?, &mut enc).map_err(err)?;
+            enc.finish().map_err(err)?;
+            Ok(out)
+        }
+        _ => Err("Formato no admitido".into()),
+    }
+}
+
+fn archive(files: &[PathBuf], fmt: &str) -> R {
     let first = files.first().ok_or("No hay archivos")?;
     let stem = if files.len() == 1 { stem_of(first) } else { "Archivo".to_string() };
-    let out = unique(&dir_of(first), &stem, "zip");
-    let mut z = zip::ZipWriter::new(File::create(&out).map_err(err)?);
-    let opts = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
-    for f in files {
-        add_to_zip(&mut z, f, &name_of(f), opts)?;
+    Ok(Outcome::Files(vec![pack_into(files, fmt, &dir_of(first), &stem)?]))
+}
+
+/// Descomprime en `dest` (para convertir entre formatos).
+fn unpack(f: &Path, dest: &Path) -> Result<(), String> {
+    fs::create_dir_all(dest).map_err(err)?;
+    let open = || File::open(f).map_err(err);
+    match ext_of(f).as_str() {
+        "zip" => zip::ZipArchive::new(open()?).map_err(err)?.extract(dest).map_err(err),
+        "tar" => tar::Archive::new(open()?).unpack(dest).map_err(err),
+        "tgz" => tar::Archive::new(flate2::read::GzDecoder::new(open()?)).unpack(dest).map_err(err),
+        _ => {
+            let gz = flate2::read::GzDecoder::new(open()?);
+            if stem_of(f).ends_with(".tar") {
+                tar::Archive::new(gz).unpack(dest).map_err(err)
+            } else {
+                let mut gz = gz;
+                std::io::copy(&mut gz, &mut File::create(dest.join(stem_of(f))).map_err(err)?).map_err(err)?;
+                Ok(())
+            }
+        }
     }
-    z.finish().map_err(err)?;
+}
+
+/// ZIP <-> TAR <-> TAR.GZ: descomprime en una carpeta temporal y vuelve a empaquetar.
+fn repack(files: &[PathBuf], fmt: &str) -> R {
+    let (mut done, mut first_error) = (vec![], None);
+    for (i, f) in files.iter().filter(|f| kind_of(f) == Kind::Archive).enumerate() {
+        let tmp = std::env::temp_dir().join(format!("dropfile-{}-{i}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        let result = (|| {
+            unpack(f, &tmp)?;
+            let items: Vec<PathBuf> = fs::read_dir(&tmp).map_err(err)?.filter_map(|e| e.ok().map(|e| e.path())).collect();
+            let stem = stem_of(f);
+            let stem = stem.strip_suffix(".tar").unwrap_or(&stem).to_string();
+            pack_into(&items, fmt, &dir_of(f), &stem)
+        })();
+        let _ = fs::remove_dir_all(&tmp);
+        match result {
+            Ok(out) => done.push(out),
+            Err(e) => first_error = first_error.or(Some(format!("{}: {e}", name_of(f)))),
+        }
+    }
+    finish(done, first_error)
+}
+
+// ------------------------------------------------------------------ PDF existentes
+
+fn pdfs(files: &[PathBuf]) -> impl Iterator<Item = &PathBuf> {
+    files.iter().filter(|f| kind_of(f) == Kind::Pdf)
+}
+
+/// Copia a cada página lo que hereda de sus nodos padre (tamaño, recursos, giro).
+fn flatten_inherited(doc: &mut lopdf::Document) {
+    use lopdf::Object;
+    let ids: Vec<_> = doc.get_pages().into_values().collect();
+    for id in ids {
+        for key in [&b"Resources"[..], b"MediaBox", b"CropBox", b"Rotate"] {
+            let mut cur = id;
+            let mut found = None;
+            for _ in 0..32 {
+                let Ok(d) = doc.get_dictionary(cur) else { break };
+                if let Ok(v) = d.get(key) {
+                    found = Some(v.clone());
+                    break;
+                }
+                match d.get(b"Parent").and_then(Object::as_reference) {
+                    Ok(p) => cur = p,
+                    Err(_) => break,
+                }
+            }
+            if let (Some(v), Ok(page)) = (found, doc.get_dictionary_mut(id)) {
+                if !page.has(key) {
+                    page.set(key.to_vec(), v);
+                }
+            }
+        }
+    }
+}
+
+fn pdf_merge(files: &[PathBuf], _: &str) -> R {
+    use lopdf::{Document, Object};
+    use std::collections::BTreeMap;
+    let list: Vec<&PathBuf> = pdfs(files).collect();
+    if list.len() < 2 {
+        return Err("Selecciona al menos dos PDF para unirlos".into());
+    }
+    let mut max_id = 1;
+    let mut page_objs: BTreeMap<lopdf::ObjectId, Object> = BTreeMap::new();
+    let mut objects: BTreeMap<lopdf::ObjectId, Object> = BTreeMap::new();
+    for f in &list {
+        let mut d = Document::load(f).map_err(|e| format!("{}: {e}", name_of(f)))?;
+        flatten_inherited(&mut d);
+        d.renumber_objects_with(max_id);
+        max_id = d.max_id + 1;
+        for id in d.get_pages().into_values() {
+            if let Ok(o) = d.get_object(id) {
+                page_objs.insert(id, o.clone());
+            }
+        }
+        objects.extend(d.objects);
+    }
+    let mut doc = Document::with_version("1.5");
+    for (id, o) in objects {
+        match o.type_name().unwrap_or("") {
+            "Catalog" | "Pages" | "Page" | "Outlines" | "Outline" => {}
+            _ => {
+                doc.objects.insert(id, o);
+            }
+        }
+    }
+    let pages_id = doc.new_object_id();
+    let mut kids = vec![];
+    for (id, o) in &page_objs {
+        if let Ok(d) = o.as_dict() {
+            let mut d = d.clone();
+            d.set("Parent", pages_id);
+            kids.push(Object::Reference(*id));
+            doc.objects.insert(*id, Object::Dictionary(d));
+        }
+    }
+    doc.objects.insert(
+        pages_id,
+        Object::Dictionary(lopdf::dictionary! { "Type" => "Pages", "Count" => kids.len() as i64, "Kids" => kids }),
+    );
+    let cat = doc.add_object(lopdf::dictionary! { "Type" => "Catalog", "Pages" => pages_id });
+    doc.trailer.set("Root", cat);
+    doc.max_id = doc.objects.len() as u32;
+    doc.renumber_objects();
+    doc.compress();
+    let out = unique(&dir_of(list[0]), &format!("{} (unido)", stem_of(list[0])), "pdf");
+    doc.save(&out).map_err(err)?;
     Ok(Outcome::Files(vec![out]))
+}
+
+fn pdf_split(files: &[PathBuf], _: &str) -> R {
+    let (mut done, mut first_error) = (vec![], None);
+    for f in pdfs(files) {
+        let r: Result<Vec<PathBuf>, String> = (|| {
+            let total = lopdf::Document::load(f).map_err(err)?.get_pages().len() as u32;
+            if total < 2 {
+                return Err("Solo tiene una página".into());
+            }
+            let dir = unique(&dir_of(f), &format!("{} (páginas)", stem_of(f)), "");
+            fs::create_dir_all(&dir).map_err(err)?;
+            let mut out = vec![];
+            for n in 1..=total {
+                let mut d = lopdf::Document::load(f).map_err(err)?;
+                let others: Vec<u32> = (1..=total).filter(|p| *p != n).collect();
+                d.delete_pages(&others);
+                d.prune_objects();
+                d.compress();
+                let p = dir.join(format!("{} - {n}.pdf", stem_of(f)));
+                d.save(&p).map_err(err)?;
+                out.push(p);
+            }
+            Ok(vec![dir])
+        })();
+        match r {
+            Ok(v) => done.extend(v),
+            Err(e) => first_error = first_error.or(Some(format!("{}: {e}", name_of(f)))),
+        }
+    }
+    finish(done, first_error)
+}
+
+fn pdf_rotate(files: &[PathBuf], deg: &str) -> R {
+    let add: i64 = deg.parse().unwrap_or(90);
+    let (mut done, mut first_error) = (vec![], None);
+    for f in pdfs(files) {
+        let r: Result<PathBuf, String> = (|| {
+            let mut d = lopdf::Document::load(f).map_err(err)?;
+            flatten_inherited(&mut d);
+            let ids: Vec<_> = d.get_pages().into_values().collect();
+            for id in ids {
+                let page = d.get_dictionary_mut(id).map_err(err)?;
+                let cur = page.get(b"Rotate").ok().and_then(|o| o.as_i64().ok()).unwrap_or(0);
+                page.set("Rotate", (cur + add).rem_euclid(360));
+            }
+            let out = unique(&dir_of(f), &format!("{} (girado)", stem_of(f)), "pdf");
+            d.save(&out).map_err(err)?;
+            Ok(out)
+        })();
+        match r {
+            Ok(p) => done.push(p),
+            Err(e) => first_error = first_error.or(Some(format!("{}: {e}", name_of(f)))),
+        }
+    }
+    finish(done, first_error)
+}
+
+fn pdf_compress(files: &[PathBuf], _: &str) -> R {
+    let (mut done, mut first_error) = (vec![], None);
+    for f in pdfs(files) {
+        let r: Result<PathBuf, String> = (|| {
+            let mut d = lopdf::Document::load(f).map_err(err)?;
+            d.prune_objects();
+            d.delete_zero_length_streams();
+            d.renumber_objects();
+            d.compress();
+            let out = unique(&dir_of(f), &format!("{} (comprimido)", stem_of(f)), "pdf");
+            d.save(&out).map_err(err)?;
+            Ok(out)
+        })();
+        match r {
+            Ok(p) => done.push(p),
+            Err(e) => first_error = first_error.or(Some(format!("{}: {e}", name_of(f)))),
+        }
+    }
+    finish(done, first_error)
+}
+
+/// Cada página del PDF como imagen (la dibuja Windows).
+fn pdf_to_images(files: &[PathBuf], ext: &str) -> R {
+    let (mut done, mut first_error) = (vec![], None);
+    for f in pdfs(files) {
+        let multi_dir = dir_of(f);
+        let mut pages: Vec<(usize, Vec<u8>)> = vec![];
+        // se guardan al vuelo; la carpeta solo se crea si hay varias páginas
+        let mut folder: Option<PathBuf> = None;
+        let mut count = 0usize;
+        let r = winmedia::render_pdf(f, &mut |i, png| {
+            count = i + 1;
+            if i == 0 {
+                pages.push((i, png));
+                return Ok(());
+            }
+            if folder.is_none() {
+                let dir = unique(&multi_dir, &stem_of(f), "");
+                fs::create_dir_all(&dir).map_err(err)?;
+                let (_, first) = pages.remove(0);
+                save_png_bytes(&first, &dir.join(format!("{} - 1.{ext}", stem_of(f))), ext)?;
+                folder = Some(dir);
+            }
+            let dir = folder.clone().unwrap();
+            save_png_bytes(&png, &dir.join(format!("{} - {}.{ext}", stem_of(f), i + 1)), ext)
+        });
+        let r = r.and_then(|_| match (&folder, pages.pop()) {
+            (Some(d), _) => {
+                done.push(d.clone());
+                Ok(())
+            }
+            (None, Some((_, png))) => {
+                let out = unique(&multi_dir, &stem_of(f), ext);
+                save_png_bytes(&png, &out, ext)?;
+                done.push(out);
+                Ok(())
+            }
+            _ => Err("El PDF no tiene páginas".to_string()),
+        });
+        let _ = count;
+        if let Err(e) = r {
+            first_error = first_error.or(Some(format!("{}: {e}", name_of(f))));
+        }
+    }
+    finish(done, first_error)
+}
+
+fn save_png_bytes(png: &[u8], out: &Path, ext: &str) -> Result<(), String> {
+    if ext == "png" {
+        return fs::write(out, png).map_err(err);
+    }
+    let img = image::load_from_memory(png).map_err(err)?;
+    save_image(&img, out, 90)
+}
+
+// ------------------------------------------------------------------ vídeo, audio y documentos (Windows)
+
+fn media_files(files: &[PathBuf], kinds: &[Kind]) -> Vec<PathBuf> {
+    files.iter().filter(|f| kinds.contains(&kind_of(f))).cloned().collect()
+}
+
+fn each_media(files: &[PathBuf], kinds: &[Kind], suffix: Option<&str>, ext: &str, job: impl Fn(&Path, &Path) -> Result<(), String>) -> R {
+    let (mut done, mut first_error) = (vec![], None);
+    for f in media_files(files, kinds) {
+        let stem = match suffix {
+            Some(s) => format!("{} ({s})", stem_of(&f)),
+            None => stem_of(&f),
+        };
+        let out = unique(&dir_of(&f), &stem, ext);
+        match job(&f, &out) {
+            Ok(()) => done.push(out),
+            Err(e) => {
+                let _ = fs::remove_file(&out);
+                first_error = first_error.or(Some(format!("{}: {e}", name_of(&f))));
+            }
+        }
+    }
+    finish(done, first_error)
+}
+
+fn video_to(files: &[PathBuf], ext: &str) -> R {
+    each_media(files, &[Kind::Video], None, ext, |i, o| winmedia::transcode(i, o, ext, 0, 0, 0))
+}
+
+fn video_compress(files: &[PathBuf], height: &str) -> R {
+    let h: u32 = height.parse().unwrap_or(720);
+    each_media(files, &[Kind::Video], Some("comprimido"), "mp4", |i, o| winmedia::transcode(i, o, "mp4", 0, 0, h))
+}
+
+fn audio_to(files: &[PathBuf], ext: &str) -> R {
+    each_media(files, &[Kind::Audio, Kind::Video], None, ext, |i, o| winmedia::transcode(i, o, ext, 0, 0, 0))
+}
+
+/// Formato de salida al retocar un audio: el mismo si Windows sabe escribirlo.
+fn audio_same_ext(f: &Path) -> &'static str {
+    match ext_of(f).as_str() {
+        "mp3" => "mp3",
+        "wav" => "wav",
+        "flac" => "flac",
+        "wma" => "wma",
+        _ => "m4a",
+    }
+}
+
+fn audio_compress(files: &[PathBuf], kbps: &str) -> R {
+    let k: u32 = kbps.parse().unwrap_or(96);
+    let (mut done, mut first_error) = (vec![], None);
+    for f in media_files(files, &[Kind::Audio]) {
+        let ext = audio_same_ext(&f);
+        let out = unique(&dir_of(&f), &format!("{} (comprimido)", stem_of(&f)), if ext == "wav" || ext == "flac" { "m4a" } else { ext });
+        let fmt = if ext == "wav" || ext == "flac" { "m4a" } else { ext };
+        match winmedia::transcode(&f, &out, fmt, k * 1000, 0, 0) {
+            Ok(()) => done.push(out),
+            Err(e) => {
+                let _ = fs::remove_file(&out);
+                first_error = first_error.or(Some(format!("{}: {e}", name_of(&f))));
+            }
+        }
+    }
+    finish(done, first_error)
+}
+
+fn audio_channels(files: &[PathBuf], ch: &str) -> R {
+    let c: u16 = ch.parse().unwrap_or(1);
+    let (mut done, mut first_error) = (vec![], None);
+    for f in media_files(files, &[Kind::Audio]) {
+        let ext = audio_same_ext(&f);
+        let out = unique(&dir_of(&f), &format!("{} ({})", stem_of(&f), if c == 1 { "mono" } else { "estéreo" }), ext);
+        match winmedia::transcode(&f, &out, ext, 0, c, 0) {
+            Ok(()) => done.push(out),
+            Err(e) => {
+                let _ = fs::remove_file(&out);
+                first_error = first_error.or(Some(format!("{}: {e}", name_of(&f))));
+            }
+        }
+    }
+    finish(done, first_error)
+}
+
+fn video_to_gif(files: &[PathBuf], _: &str) -> R {
+    each_media(files, &[Kind::Video], None, "gif", |i, o| {
+        use image::codecs::gif::{GifEncoder, Repeat};
+        use image::{Delay, Frame};
+        let mut enc = GifEncoder::new_with_speed(BufWriter::new(File::create(o).map_err(err)?), 15);
+        enc.set_repeat(Repeat::Infinite).map_err(err)?;
+        let mut n = 0;
+        winmedia::video_frames(i, 10, 480, 12, &mut |w, h, px| {
+            let img = image::RgbaImage::from_raw(w, h, px).ok_or("Fotograma no válido")?;
+            n += 1;
+            enc.encode_frame(Frame::from_parts(img, 0, 0, Delay::from_numer_denom_ms(100, 1))).map_err(err)
+        })?;
+        if n == 0 {
+            return Err("No se pudo leer ningún fotograma".into());
+        }
+        Ok(())
+    })
+}
+
+fn doc_to_pdf(files: &[PathBuf], _: &str) -> R {
+    each_media(files, &[Kind::Doc], None, "pdf", |i, o| winmedia::doc_to_pdf(i, o))
+}
+
+#[cfg(windows)]
+#[path = "winmedia.rs"]
+mod winmedia;
+
+/// En otros sistemas no existe; las pruebas del resto de funciones sí corren.
+#[cfg(not(windows))]
+mod winmedia {
+    use std::path::Path;
+    const NO: &str = "Solo disponible en Windows";
+    pub fn decode(_: &Path) -> Result<(u32, u32, Vec<u8>), String> { Err(NO.into()) }
+    pub fn render_pdf(_: &Path, _: &mut dyn FnMut(usize, Vec<u8>) -> Result<(), String>) -> Result<(), String> { Err(NO.into()) }
+    pub fn transcode(_: &Path, _: &Path, _: &str, _: u32, _: u16, _: u32) -> Result<(), String> { Err(NO.into()) }
+    pub fn video_frames(_: &Path, _: u32, _: u32, _: u32, _: &mut dyn FnMut(u32, u32, Vec<u8>) -> Result<(), String>) -> Result<(), String> { Err(NO.into()) }
+    pub fn doc_to_pdf(_: &Path, _: &Path) -> Result<(), String> { Err(NO.into()) }
 }
 
 // ------------------------------------------------------------------ acciones generales

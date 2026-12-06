@@ -9,6 +9,8 @@ edition = "2021"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "bmp", "gif", "tiff"] }
 zip = { version = "2", default-features = false, features = ["deflate"] }
 windows-core = "0.58"
+lopdf = { version = "0.34", default-features = false, features = ["nom_parser"] }
+resvg = { version = "0.50", default-features = false }
 flate2 = "1"
 tar = "0.4"
 
@@ -16,6 +18,15 @@ tar = "0.4"
 version = "0.58"
 features = [
     "implement",
+    "Foundation",
+    "Data_Pdf",
+    "Graphics_Imaging",
+    "Media_Editing",
+    "Media_MediaProperties",
+    "Media_Transcoding",
+    "Storage",
+    "Storage_Streams",
+    "Win32_System_WinRT",
     "Win32_Foundation",
     "Win32_Globalization",
     "Win32_Graphics_Dwm",

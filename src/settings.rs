@@ -204,6 +204,12 @@ pub fn system_accent() -> (u8, u8, u8) {
 pub const SCALES: [f32; 4] = [0.72, 0.86, 1.0, 1.22];
 
 const EN: &[(&str, &str)] = &[
+    ("Unir", "Merge"),
+    ("Dividir", "Split"),
+    ("Archivar", "Archive"),
+    ("Mono / Estéreo", "Mono / Stereo"),
+    ("Mono", "Mono"),
+    ("Estéreo", "Stereo"),
     // modos y rueda
     ("Convertir", "Convert"),
     ("Herramientas", "Tools"),
