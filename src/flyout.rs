@@ -307,7 +307,7 @@ unsafe fn glyph(buf: &mut Buf, dc: HDC, fonts: &[HFONT], cmd: Cmd, cx: f32, cy: 
         Cmd::Pause => {
             if paused {
                 // triángulo "reanudar"
-                for dy in -8..=8 {
+                for dy in -8i32..=8 {
                     let span = (8 - dy.abs()) as f32 * 0.9 * k;
                     for dx in 0..=(span as i32) {
                         buf.blend((cx - 5.0 * k) as i32 + dx, (cy + dy as f32 * k) as i32, c, 1.0);
