@@ -19,6 +19,7 @@ version = "0.58"
 features = [
     "implement",
     "Foundation",
+    "Foundation_Collections",
     "Data_Pdf",
     "Graphics_Imaging",
     "Media_Editing",
