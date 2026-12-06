@@ -4,6 +4,9 @@
 
 mod actions;
 mod dropt;
+mod raster;
+mod settings;
+mod ui;
 mod wheel;
 
 use std::cell::RefCell;
@@ -11,7 +14,8 @@ use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicIsize, Ordering::Relaxed};
 
-use actions::{applies, human, Action, Mode, Outcome, ACTIONS};
+use actions::{arranged, cat_of, human, Action, Mode, Outcome};
+use settings::{tr, tr_dyn};
 use windows::core::*;
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::*;
@@ -20,6 +24,7 @@ use windows::Win32::System::Ole::*;
 use windows::Win32::System::ProcessStatus::K32EmptyWorkingSet;
 use windows::Win32::System::Threading::{CreateMutexW, GetCurrentProcess};
 use windows::Win32::UI::Shell::*;
+use windows::Win32::UI::WindowsAndMessaging::{GetClassNameW, GetForegroundWindow};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 const WM_TRAY: u32 = WM_APP + 1;
@@ -29,8 +34,8 @@ const WM_CANCEL: u32 = WM_APP + 4;
 const WM_BTNUP: u32 = WM_APP + 5;
 const WM_JOB: u32 = WM_APP + 6;
 
-const ID_PAUSE: u32 = 1;
-const ID_AUTOSTART: u32 = 2;
+const ID_SETTINGS: u32 = 1;
+const ID_PAUSE: u32 = 2;
 const ID_EXIT: u32 = 3;
 const TIMER_HIDE: usize = 1;
 const TIMER_DWELL: usize = 2;
@@ -45,6 +50,10 @@ static PAUSED: AtomicBool = AtomicBool::new(false);
 static PX: AtomicI32 = AtomicI32::new(0);
 static PY: AtomicI32 = AtomicI32::new(0);
 static MAIN: AtomicIsize = AtomicIsize::new(0);
+static EXPLORER_ONLY: AtomicBool = AtomicBool::new(false);
+static WHEEL_CTRL: AtomicBool = AtomicBool::new(false);
+static NOTIFY: AtomicBool = AtomicBool::new(true);
+static REVEAL: AtomicBool = AtomicBool::new(false);
 
 fn h2i(h: HWND) -> isize {
     h.0 as isize
@@ -74,6 +83,7 @@ struct App {
     in_center: bool,
     origin: (i32, i32),
     info: (String, String),
+    theme: wheel::Theme,
 }
 
 thread_local! {
@@ -86,11 +96,21 @@ fn app<R>(f: impl FnOnce(&mut App) -> R) -> Option<R> {
 }
 
 fn slots_top(mode: Mode, files: &[PathBuf]) -> Vec<Slot> {
-    ACTIONS
-        .iter()
-        .filter(|a| a.mode == mode && (files.is_empty() || applies(a, files)))
-        .map(|a| Slot { label: a.label, action: a, arg: a.arg, has_sub: !a.sub.is_empty() })
+    arranged(cat_of(files), mode, &settings::get().layout)
+        .into_iter()
+        .filter(|(_, hidden)| !hidden)
+        .map(|(a, _)| Slot { label: a.label, action: a, arg: a.arg, has_sub: !a.sub.is_empty() })
         .collect()
+}
+
+fn make_theme() -> wheel::Theme {
+    let st = settings::get();
+    wheel::Theme {
+        dark: settings::is_dark(),
+        accent: if st.accent { Some(settings::system_accent()) } else { None },
+        k: settings::SCALES[st.size.min(3) as usize],
+        snow: st.christmas,
+    }
 }
 
 fn slots_sub(a: &'static Action) -> Vec<Slot> {
@@ -133,42 +153,47 @@ fn ellipsize(s: &str, max: usize) -> String {
 
 fn describe(files: &[PathBuf]) -> (String, String) {
     if files.is_empty() {
-        return ("Suelta aquí".into(), "".into());
+        return (tr("Suelta aquí").to_string(), "".to_string());
     }
     let total: u64 = files.iter().filter_map(|f| std::fs::metadata(f).ok()).filter(|m| m.is_file()).map(|m| m.len()).sum();
-    let big = if files.iter().all(|f| f.is_dir()) { "Carpeta".to_string() } else { human(total) };
+    let big = if files.iter().all(|f| f.is_dir()) { tr("Carpeta").to_string() } else { human(total) };
     let small = if files.len() == 1 {
         ellipsize(&files[0].file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(), 15)
     } else {
-        format!("{} elementos", files.len())
+        format!("{} {}", files.len(), tr("elementos"))
     };
     (big, small)
 }
 
 fn redraw() {
     let snap = app(|a| {
-        let labels = a.slots.iter().map(|s| (s.label.to_string(), s.has_sub)).collect::<Vec<_>>();
+        let labels = a.slots.iter().map(|s| (tr_dyn(s.label), s.has_sub)).collect::<Vec<_>>();
         let mode_idx = Mode::ALL.iter().position(|m| *m == a.mode).unwrap_or(0);
         let hovered = a.hover.and_then(|i| a.slots.get(i).cloned());
+        let mode_name = tr(a.mode.name()).to_string();
         let (caps, big, small) = match (&hovered, a.parent) {
-            (Some(s), Some(p)) => (p.label.to_string(), s.label.to_string(), "Suelta para aplicar".to_string()),
-            (Some(s), None) if s.has_sub => (a.mode.name().to_string(), s.label.to_string(), "Espera para ver más".to_string()),
+            (Some(s), Some(p)) => (tr_dyn(p.label), tr_dyn(s.label), tr("Suelta para aplicar").to_string()),
+            (Some(s), None) if s.has_sub => (mode_name, tr_dyn(s.label), tr("Espera para ver más").to_string()),
             (Some(s), None) => (
-                a.mode.name().to_string(),
-                s.label.to_string(),
-                if a.mode == Mode::Convert { format!("Convertir a {}", s.label) } else { "Suelta para aplicar".to_string() },
+                mode_name,
+                tr_dyn(s.label),
+                if a.mode == Mode::Convert {
+                    if settings::is_es() { format!("Convertir a {}", s.label) } else { format!("Convert to {}", s.label) }
+                } else {
+                    tr("Suelta para aplicar").to_string()
+                },
             ),
-            (None, Some(p)) => (a.mode.name().to_string(), p.label.to_string(), "Centro: volver".to_string()),
-            (None, None) => (a.mode.name().to_string(), a.info.0.clone(), a.info.1.clone()),
+            (None, Some(p)) => (mode_name, tr_dyn(p.label), tr("Centro: volver").to_string()),
+            (None, None) => (mode_name, a.info.0.clone(), a.info.1.clone()),
         };
-        (a.wheel, a.origin, wheel::View { labels, hover: a.hover, caps, big, small, mode_idx })
+        (a.wheel, a.origin, wheel::View { labels, hover: a.hover, caps, big, small, mode_idx, theme: a.theme })
     });
     if let Some((wnd, origin, view)) = snap {
         wheel::present(wnd, origin, &view);
     }
 }
 
-fn trim_memory() {
+pub(crate) fn trim_memory() {
     unsafe {
         let _ = K32EmptyWorkingSet(GetCurrentProcess());
     }
@@ -177,20 +202,31 @@ fn trim_memory() {
 // ------------------------------------------------------------------ rueda
 
 fn show_wheel() {
+    let mut pt = POINT::default();
     unsafe {
-        let mut pt = POINT::default();
         if GetCursorPos(&mut pt).is_err() {
             return;
         }
+    }
+    show_wheel_at(pt);
+}
+
+fn show_wheel_at(pt: POINT) {
+    unsafe {
+        let theme = make_theme();
+        let side = wheel::size(theme.k);
         let mon = MonitorFromPoint(pt, MONITOR_DEFAULTTONEAREST);
         let mut mi = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
         let _ = GetMonitorInfoW(mon, &mut mi);
         let work = mi.rcWork;
-        let x = (pt.x - wheel::S / 2).clamp(work.left, (work.right - wheel::S).max(work.left));
-        let y = (pt.y - wheel::S / 2).clamp(work.top, (work.bottom - wheel::S).max(work.top));
+        let x = (pt.x - side / 2).clamp(work.left, (work.right - side).max(work.left));
+        let y = (pt.y - side / 2).clamp(work.top, (work.bottom - side).max(work.top));
 
+        let start = Mode::ALL[settings::get().start_mode.min(2) as usize];
         let wnd = app(|a| {
             a.files.clear();
+            a.theme = theme;
+            a.mode = start;
             rebuild(a);
             a.info = describe(&a.files);
             a.origin = (x, y);
@@ -200,6 +236,18 @@ fn show_wheel() {
             VISIBLE.store(true, Relaxed);
             let _ = ShowWindow(wnd, SW_SHOWNOACTIVATE);
             redraw();
+        }
+    }
+}
+
+/// Muestra la rueda en el centro de la pantalla unos segundos (botón "Ver la rueda" de los ajustes).
+pub(crate) fn preview_wheel() {
+    unsafe {
+        let (w, h) = (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN));
+        hide_wheel();
+        show_wheel_at(POINT { x: w / 2, y: h / 2 });
+        if let Some(main) = app(|a| a.main) {
+            SetTimer(main, TIMER_HIDE, 2600, None);
         }
     }
 }
@@ -232,9 +280,9 @@ pub fn on_enter(files: Vec<PathBuf>) {
 
 /// (porción, está en el centro)
 fn hover_at(a: &App, x: i32, y: i32) -> (Option<usize>, bool) {
-    let c = wheel::S as f32 / 2.0;
+    let c = wheel::size(a.theme.k) as f32 / 2.0;
     let (dx, dy) = (x as f32 - (a.origin.0 as f32 + c), y as f32 - (a.origin.1 as f32 + c));
-    (wheel::hit(a.slots.len(), dx, dy), wheel::in_center(dx, dy))
+    (wheel::hit(a.slots.len(), dx, dy, a.theme.k), wheel::in_center(dx, dy, a.theme.k))
 }
 
 pub fn on_over(x: i32, y: i32) {
@@ -318,20 +366,72 @@ pub fn on_drop(files: Vec<PathBuf>, x: i32, y: i32) {
     let Some((slot, files, main)) = job else { return };
     let main = h2i(main);
     std::thread::spawn(move || {
-        let (title, text) = match (slot.action.run)(&files, slot.arg) {
+        let result = (slot.action.run)(&files, slot.arg);
+        if let Ok(Outcome::Files(v)) = &result {
+            if REVEAL.load(Relaxed) {
+                if let Some(first) = v.first() {
+                    let _ = std::process::Command::new("explorer").raw_arg(format!("/select,\"{}\"", first.display())).spawn();
+                }
+            }
+        }
+        let (title, text) = match result {
             Ok(Outcome::Files(v)) if v.len() == 1 => (
-                "Listo".to_string(),
-                format!("Creado: {}", v[0].file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()),
+                tr("Listo").to_string(),
+                format!(
+                    "{} {}",
+                    if settings::is_es() { "Creado:" } else { "Created:" },
+                    v[0].file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()
+                ),
             ),
-            Ok(Outcome::Files(v)) => ("Listo".to_string(), format!("{} elementos creados", v.len())),
-            Ok(Outcome::Message(m)) => ("Listo".to_string(), m),
-            Err(e) => ("DropFile: error".to_string(), e),
+            Ok(Outcome::Files(v)) => (tr("Listo").to_string(), format!("{} {}", v.len(), if settings::is_es() { "elementos creados" } else { "items created" })),
+            Ok(Outcome::Message(m)) => (tr("Listo").to_string(), tr_dyn(&m)),
+            Err(e) => ("DropFile".to_string(), e),
         };
         let boxed = Box::into_raw(Box::new((title, text)));
         unsafe {
             let _ = PostMessageW(i2h(main), WM_JOB, WPARAM(0), LPARAM(boxed as isize));
         }
     });
+}
+
+fn foreground_is_explorer() -> bool {
+    unsafe {
+        let hwnd = GetForegroundWindow();
+        let mut buf = [0u16; 64];
+        let n = GetClassNameW(hwnd, &mut buf);
+        let class = String::from_utf16_lossy(&buf[..n.max(0) as usize]);
+        matches!(class.as_str(), "CabinetWClass" | "ExploreWClass" | "Progman" | "WorkerW" | "#32770")
+    }
+}
+
+/// "Clics firmes": sube el umbral de arrastre de Windows para que un temblor no cuente como arrastre.
+fn set_drag_threshold(steady: bool) {
+    unsafe {
+        let v: u32 = if steady { 24 } else { 4 };
+        let _ = SystemParametersInfoW(SPI_SETDRAGWIDTH, v, None, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0));
+        let _ = SystemParametersInfoW(SPI_SETDRAGHEIGHT, v, None, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0));
+    }
+}
+
+/// Aplica los ajustes guardados a todo lo que está en marcha.
+pub(crate) fn apply_settings() {
+    let st = settings::get();
+    EXPLORER_ONLY.store(st.explorer_only, Relaxed);
+    WHEEL_CTRL.store(st.wheel_key == 1, Relaxed);
+    NOTIFY.store(st.notify, Relaxed);
+    REVEAL.store(st.reveal, Relaxed);
+    set_drag_threshold(st.steady);
+    let theme = make_theme();
+    app(|a| {
+        a.theme = theme;
+        if VISIBLE.load(Relaxed) {
+            rebuild(a);
+        }
+    });
+    if VISIBLE.load(Relaxed) {
+        redraw();
+    }
+    ui::refresh();
 }
 
 // ------------------------------------------------------------------ bandeja
@@ -366,11 +466,11 @@ fn reg(args: &[&str]) -> bool {
         .unwrap_or(false)
 }
 
-fn autostart_enabled() -> bool {
+pub(crate) fn autostart_enabled() -> bool {
     reg(&["query", RUN_KEY, "/v", "DropFile"])
 }
 
-fn set_autostart(on: bool) {
+pub(crate) fn set_autostart(on: bool) {
     if on {
         if let Ok(exe) = std::env::current_exe() {
             let value = format!("\"{}\"", exe.display());
@@ -386,12 +486,11 @@ unsafe fn tray_menu(hwnd: HWND) {
     let _ = GetCursorPos(&mut pt);
     let Ok(menu) = CreatePopupMenu() else { return };
     let paused = PAUSED.load(Relaxed);
-    let pause_text = HSTRING::from(if paused { "Reanudar" } else { "Pausar" });
-    let auto_text = HSTRING::from("Iniciar con Windows");
-    let exit_text = HSTRING::from("Salir");
+    let settings_text = HSTRING::from(tr("Ajustes"));
+    let pause_text = HSTRING::from(if paused { tr("Reanudar") } else { tr("Pausar") });
+    let exit_text = HSTRING::from(tr("Salir"));
+    let _ = AppendMenuW(menu, MF_STRING, ID_SETTINGS as usize, &settings_text);
     let _ = AppendMenuW(menu, MF_STRING, ID_PAUSE as usize, &pause_text);
-    let auto_flags = if autostart_enabled() { MF_STRING | MF_CHECKED } else { MF_STRING };
-    let _ = AppendMenuW(menu, auto_flags, ID_AUTOSTART as usize, &auto_text);
     let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
     let _ = AppendMenuW(menu, MF_STRING, ID_EXIT as usize, &exit_text);
     let _ = SetForegroundWindow(hwnd);
@@ -405,7 +504,7 @@ unsafe fn tray_menu(hwnd: HWND) {
                 hide_wheel();
             }
         }
-        ID_AUTOSTART => set_autostart(!autostart_enabled()),
+        ID_SETTINGS => ui::open(),
         ID_EXIT => {
             let _ = DestroyWindow(hwnd);
         }
@@ -419,13 +518,15 @@ unsafe extern "system" fn main_proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) 
     match msg {
         WM_TRAY => {
             let ev = (l.0 as u32) & 0xFFFF;
-            if ev == WM_RBUTTONUP || ev == WM_LBUTTONUP {
+            if ev == WM_RBUTTONUP {
                 tray_menu(hwnd);
+            } else if ev == WM_LBUTTONUP {
+                ui::open();
             }
             LRESULT(0)
         }
         WM_SHOW => {
-            if !VISIBLE.load(Relaxed) && !PAUSED.load(Relaxed) {
+            if !VISIBLE.load(Relaxed) && !PAUSED.load(Relaxed) && (!EXPLORER_ONLY.load(Relaxed) || foreground_is_explorer()) {
                 show_wheel();
             }
             LRESULT(0)
@@ -472,7 +573,10 @@ unsafe extern "system" fn main_proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) 
         }
         WM_JOB => {
             let boxed = Box::from_raw(l.0 as *mut (String, String));
-            balloon(hwnd, &boxed.0, &boxed.1);
+            let failed = boxed.0 == "DropFile";
+            if failed || NOTIFY.load(Relaxed) {
+                balloon(hwnd, &boxed.0, &boxed.1);
+            }
             trim_memory();
             LRESULT(0)
         }
@@ -537,7 +641,7 @@ unsafe extern "system" fn key_hook(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
         let down = msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN;
         let up = msg == WM_KEYUP || msg == WM_SYSKEYUP;
         match k.vkCode {
-            0x10 | 0xA0 | 0xA1 => {
+            vk if (WHEEL_CTRL.load(Relaxed) && matches!(vk, 0x11 | 0xA2 | 0xA3)) || (!WHEEL_CTRL.load(Relaxed) && matches!(vk, 0x10 | 0xA0 | 0xA1)) => {
                 if down {
                     if !SHIFT_DOWN.swap(true, Relaxed) && !PAUSED.load(Relaxed) {
                         if VISIBLE.load(Relaxed) {
@@ -614,12 +718,12 @@ unsafe fn run() -> Result<()> {
     nid.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
     nid.uCallbackMessage = WM_TRAY;
     nid.hIcon = icon;
-    copy_wide(&mut nid.szTip, "DropFile: arrastra archivos y toca Shift");
+    copy_wide(&mut nid.szTip, if settings::is_es() { "DropFile: arrastra archivos y toca Shift" } else { "DropFile: drag files and tap Shift" });
     let _ = Shell_NotifyIconW(NIM_ADD, &nid);
 
     let mode = Mode::Convert;
     APP.with(|a| {
-        *a.borrow_mut() = Some(App { main: main_wnd, wheel: wheel_wnd, icon, mode, files: vec![], slots: slots_top(mode, &[]), parent: None, hover: None, in_center: false, origin: (0, 0), info: (String::new(), String::new()) })
+        *a.borrow_mut() = Some(App { main: main_wnd, wheel: wheel_wnd, icon, mode, files: vec![], slots: slots_top(mode, &[]), parent: None, hover: None, in_center: false, origin: (0, 0), info: (String::new(), String::new()), theme: make_theme() })
     });
 
     let target: IDropTarget = dropt::DropTarget.into();
@@ -628,8 +732,8 @@ unsafe fn run() -> Result<()> {
     let mouse = SetWindowsHookExW(WH_MOUSE_LL, Some(mouse_hook), hinst, 0)?;
     let keys = SetWindowsHookExW(WH_KEYBOARD_LL, Some(key_hook), hinst, 0)?;
 
+    apply_settings();
     trim_memory();
-    balloon(main_wnd, "DropFile activo", "Arrastra archivos y toca Shift para abrir la rueda.");
 
     let mut msg = MSG::default();
     while GetMessageW(&mut msg, None, 0, 0).as_bool() {
@@ -637,6 +741,7 @@ unsafe fn run() -> Result<()> {
         DispatchMessageW(&msg);
     }
 
+    set_drag_threshold(false);
     let _ = UnhookWindowsHookEx(mouse);
     let _ = UnhookWindowsHookEx(keys);
     let _ = RevokeDragDrop(wheel_wnd);

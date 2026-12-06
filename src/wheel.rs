@@ -9,10 +9,22 @@ use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
-pub const S: i32 = 400;
-pub const R_OUT: f32 = 168.0;
-pub const R_IN: f32 = 58.0;
-const R_DISC: f32 = R_IN - 8.0;
+/// Lado de la ventana de la rueda para una escala dada.
+pub fn size(k: f32) -> i32 {
+    (400.0 * k).round() as i32
+}
+
+fn radii(k: f32) -> (f32, f32) {
+    (168.0 * k, 58.0 * k) // (exterior, interior)
+}
+
+#[derive(Clone, Copy)]
+pub struct Theme {
+    pub dark: bool,
+    pub accent: Option<(u8, u8, u8)>,
+    pub k: f32,
+    pub snow: bool,
+}
 
 /// Lo que hay que dibujar.
 pub struct View {
@@ -23,6 +35,7 @@ pub struct View {
     pub big: String,
     pub small: String,
     pub mode_idx: usize,
+    pub theme: Theme,
 }
 
 fn norm(a: f32) -> f32 {
@@ -34,22 +47,14 @@ fn clamp01(v: f32) -> f32 {
     v.max(0.0).min(1.0)
 }
 
-pub fn in_center(dx: f32, dy: f32) -> bool {
-    (dx * dx + dy * dy).sqrt() < R_IN
+pub fn in_center(dx: f32, dy: f32, k: f32) -> bool {
+    (dx * dx + dy * dy).sqrt() < radii(k).1
 }
 
 /// Porción bajo el punto (dx, dy) relativo al centro. None = centro o fuera.
-pub fn hit(n: usize, dx: f32, dy: f32) -> Option<usize> {
-    if n == 0 {
-        return None;
-    }
-    let r = (dx * dx + dy * dy).sqrt();
-    if r < R_IN || r > R_OUT + 24.0 {
-        return None;
-    }
-    let step = TAU / n as f32;
-    let ang = norm(dy.atan2(dx) + PI / 2.0);
-    Some((((ang + step / 2.0) / step) as usize) % n)
+pub fn hit(n: usize, dx: f32, dy: f32, k: f32) -> Option<usize> {
+    let (r_out, r_in) = radii(k);
+    crate::raster::slice_at(n, dx, dy, r_in, r_out + 24.0 * k)
 }
 
 unsafe fn dib(dc: HDC, w: i32, h: i32) -> Result<(HBITMAP, *mut u32)> {
@@ -85,9 +90,9 @@ pub fn present(hwnd: HWND, origin: (i32, i32), view: &View) {
     }
 }
 
-unsafe fn make_font(height: i32, weight: i32) -> HFONT {
+unsafe fn make_font(height: f32, weight: i32) -> HFONT {
     CreateFontW(
-        -height,
+        -(height.round() as i32),
         0,
         0,
         0,
@@ -111,11 +116,11 @@ struct Txt {
     font: usize,
 }
 
-unsafe fn draw_pass(dc: HDC, fonts: &[HFONT], items: &[Txt]) {
+unsafe fn draw_pass(dc: HDC, fonts: &[HFONT], items: &[Txt], half_w: i32, half_h: i32) {
     for t in items {
         let old = SelectObject(dc, fonts[t.font]);
         let mut wide: Vec<u16> = t.text.encode_utf16().collect();
-        let mut rect = RECT { left: t.cx as i32 - 64, top: t.cy as i32 - 12, right: t.cx as i32 + 64, bottom: t.cy as i32 + 12 };
+        let mut rect = RECT { left: t.cx as i32 - half_w, top: t.cy as i32 - half_h, right: t.cx as i32 + half_w, bottom: t.cy as i32 + half_h };
         DrawTextW(dc, &mut wide, &mut rect, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
         SelectObject(dc, old);
     }
@@ -136,37 +141,54 @@ fn composite(pixels: &mut [u32], mask: &[u32], color: (u32, u32, u32)) {
     }
 }
 
+fn f3(c: (u8, u8, u8)) -> (f32, f32, f32) {
+    (c.0 as f32, c.1 as f32, c.2 as f32)
+}
+
 unsafe fn present_inner(hwnd: HWND, origin: (i32, i32), view: &View) -> Result<()> {
+    let th = view.theme;
+    let k = th.k;
+    let s = size(k);
+    let (r_out, r_in) = radii(k);
+    let r_disc = r_in - 8.0 * k;
+
     let screen = GetDC(None);
     let mem = CreateCompatibleDC(screen);
-    let (bmp, px) = dib(mem, S, S)?;
+    let (bmp, px) = dib(mem, s, s)?;
     let old = SelectObject(mem, bmp);
-    let pixels = std::slice::from_raw_parts_mut(px, (S * S) as usize);
+    let pixels = std::slice::from_raw_parts_mut(px, (s * s) as usize);
+
+    // ---- paleta
+    let hover_rgb = th.accent.unwrap_or(if th.dark { (240, 240, 246) } else { (17, 17, 20) });
+    let hover_lum = 0.299 * hover_rgb.0 as f32 + 0.587 * hover_rgb.1 as f32 + 0.114 * hover_rgb.2 as f32;
+    let (base, grey, disc_col, text_c, muted_c) = if th.dark {
+        ((40.0, 40.0, 48.0), (64.0, 64.0, 76.0), (30.0, 30.0, 36.0), (232u32, 232u32, 238u32), (150u32, 152u32, 166u32))
+    } else {
+        ((251.0, 251.0, 253.0), (224.0, 226.0, 232.0), (255.0, 255.0, 255.0), (28, 28, 34), (118, 120, 132))
+    };
+    let hover_text = if hover_lum > 150.0 { (20u32, 20u32, 26u32) } else { (255, 255, 255) };
+    let hover_col = f3(hover_rgb);
 
     // ---- forma
-    let c = S as f32 / 2.0;
+    let c = s as f32 / 2.0;
     let n = view.labels.len();
     let step = if n > 0 { TAU / n as f32 } else { TAU };
-    let base = (251.0, 251.0, 253.0);
-    let grey = (224.0, 226.0, 232.0);
-    let dark = (17.0, 17.0, 20.0);
-    for y in 0..S {
-        for x in 0..S {
+    for y in 0..s {
+        for x in 0..s {
             let dx = x as f32 + 0.5 - c;
             let dy = y as f32 + 0.5 - c;
             let r = (dx * dx + dy * dy).sqrt();
 
-            // sombra suave fuera del aro
-            let shadow = if r > R_OUT - 1.0 { 0.20 * clamp01(1.0 - (r - R_OUT) / 26.0).powi(2) } else { 0.0 };
-            let ring = clamp01(R_OUT - r + 0.5);
+            let shadow = if r > r_out - 1.0 { 0.22 * clamp01(1.0 - (r - r_out) / (26.0 * k)).powi(2) } else { 0.0 };
+            let ring = clamp01(r_out - r + 0.5);
             let mut col = base;
             let mut alpha = 0.97;
 
-            if r >= R_IN && n > 0 {
+            if r >= r_in && n > 0 {
                 let t = (norm(dy.atan2(dx) + PI / 2.0) + step / 2.0) % TAU;
                 let idx = ((t / step) as usize).min(n - 1);
                 if view.hover == Some(idx) {
-                    col = dark;
+                    col = hover_col;
                 }
                 if n > 1 {
                     let within = t - idx as f32 * step;
@@ -174,47 +196,41 @@ unsafe fn present_inner(hwnd: HWND, origin: (i32, i32), view: &View) -> Result<(
                     col = mix3(col, grey, 1.0 - clamp01(d - 0.8));
                 }
             }
-            // borde fino del aro y de la zona central
-            col = mix3(col, grey, clamp01(r - (R_OUT - 2.0)) * 0.9);
-            col = mix3(col, grey, clamp01(1.5 - (r - R_IN).abs()) * if view.hover.is_some() { 0.0 } else { 0.0 });
+            col = mix3(col, grey, clamp01(r - (r_out - 2.0)) * 0.9);
 
-            // disco central blanco
-            if r < R_DISC + 1.0 {
-                let disc = clamp01(R_DISC - r + 0.5);
-                let edge = clamp01(1.6 - (R_DISC - r).abs());
-                let disc_col = mix3((255.0, 255.0, 255.0), grey, edge * 0.9);
-                col = mix3(col, disc_col, disc.max(edge));
+            if r < r_disc + 1.0 {
+                let disc = clamp01(r_disc - r + 0.5);
+                let edge = clamp01(1.6 - (r_disc - r).abs());
+                let dc = mix3(disc_col, grey, edge * 0.9);
+                col = mix3(col, dc, disc.max(edge));
                 alpha = 0.98;
             }
 
             let a_ring = ring * alpha;
             let a = a_ring + (1.0 - a_ring) * shadow;
-            // color premultiplicado: anillo + sombra negra
             let rr = (col.0 * a_ring) / a.max(0.0001);
             let gg = (col.1 * a_ring) / a.max(0.0001);
             let bb = (col.2 * a_ring) / a.max(0.0001);
-            pixels[(y * S + x) as usize] = if a <= 0.0 { 0 } else { pack(a, rr, gg, bb) };
+            pixels[(y * s + x) as usize] = if a <= 0.0 { 0 } else { pack(a, rr, gg, bb) };
         }
     }
 
     // puntos de modo bajo el centro
-    for k in 0..3usize {
-        let (cx, cy) = (c - 12.0 + 12.0 * k as f32, c + 40.0);
-        let colr = if k == view.mode_idx { (40.0, 40.0, 46.0) } else { (205.0, 207.0, 215.0) };
-        for y in (cy as i32 - 4)..=(cy as i32 + 4) {
-            for x in (cx as i32 - 4)..=(cx as i32 + 4) {
+    for kdot in 0..3usize {
+        let (cx, cy) = (c + (kdot as f32 - 1.0) * 12.0 * k, c + 40.0 * k);
+        let colr = if kdot == view.mode_idx { f3((text_c.0 as u8, text_c.1 as u8, text_c.2 as u8)) } else if th.dark { (86.0, 88.0, 100.0) } else { (205.0, 207.0, 215.0) };
+        let rad = 2.6 * k;
+        for y in (cy as i32 - 5)..=(cy as i32 + 5) {
+            for x in (cx as i32 - 5)..=(cx as i32 + 5) {
                 let d = ((x as f32 + 0.5 - cx).powi(2) + (y as f32 + 0.5 - cy).powi(2)).sqrt();
-                let cov = clamp01(2.6 - d + 0.5);
+                let cov = clamp01(rad - d + 0.5);
                 if cov > 0.0 {
-                    let i = (y * S + x) as usize;
+                    let i = (y * s + x) as usize;
                     let p = pixels[i];
                     let (pa, pr, pg, pb) = (((p >> 24) & 255) as f32 / 255.0, ((p >> 16) & 255) as f32, ((p >> 8) & 255) as f32, (p & 255) as f32);
                     let na = cov + pa * (1.0 - cov);
                     let f = |new: f32, old: f32| new * cov + old * (1.0 - cov);
-                    pixels[i] = ((na * 255.0 + 0.5) as u32) << 24
-                        | (f(colr.0 * 1.0, pr) as u32) << 16
-                        | (f(colr.1, pg) as u32) << 8
-                        | (f(colr.2, pb) as u32);
+                    pixels[i] = ((na * 255.0 + 0.5) as u32) << 24 | (f(colr.0, pr) as u32) << 16 | (f(colr.1, pg) as u32) << 8 | (f(colr.2, pb) as u32);
                 }
             }
         }
@@ -222,63 +238,73 @@ unsafe fn present_inner(hwnd: HWND, origin: (i32, i32), view: &View) -> Result<(
 
     // ---- texto: máscara aparte (GDI no escribe alfa) y varias pasadas de color
     let mem2 = CreateCompatibleDC(screen);
-    let (bmp2, px2) = dib(mem2, S, S)?;
+    let (bmp2, px2) = dib(mem2, s, s)?;
     let old2 = SelectObject(mem2, bmp2);
-    let mask = std::slice::from_raw_parts_mut(px2, (S * S) as usize);
+    let mask = std::slice::from_raw_parts_mut(px2, (s * s) as usize);
     SetBkMode(mem2, TRANSPARENT);
     SetTextColor(mem2, COLORREF(0x00FF_FFFF));
-    let fonts = [make_font(15, 600), make_font(10, 600), make_font(20, 600), make_font(11, 400)];
+    let fonts = [make_font(15.0 * k, 600), make_font(10.0 * k, 600), make_font(20.0 * k, 600), make_font(11.0 * k, 400), make_font(16.0 * k, 400)];
 
-    let rm = (R_IN + R_OUT) / 2.0 + 2.0;
+    let rm = (r_in + r_out) / 2.0 + 2.0 * k;
     let pos = |i: usize| {
         let a = -PI / 2.0 + i as f32 * step;
         (c + rm * a.cos(), c + rm * a.sin())
     };
 
-    // 1) etiquetas normales + texto grande del centro: oscuro
     let mut dark_items = vec![];
     let mut grey_items = vec![];
     let mut white_items = vec![];
     for (i, (label, sub)) in view.labels.iter().enumerate() {
         let (x, y) = pos(i);
         let hot = view.hover == Some(i);
-        let dy = if *sub { -6.0 } else { 0.0 };
+        let dy = if *sub { -6.0 * k } else { 0.0 };
         let target = if hot { &mut white_items } else { &mut dark_items };
         target.push(Txt { text: label.clone(), cx: x, cy: y + dy, font: 0 });
         if *sub {
-            let t = Txt { text: "···".into(), cx: x, cy: y + 9.0, font: 0 };
+            let t = Txt { text: "···".into(), cx: x, cy: y + 9.0 * k, font: 0 };
             if hot { white_items.push(t) } else { grey_items.push(t) }
         }
     }
-    dark_items.push(Txt { text: view.big.clone(), cx: c, cy: c - 4.0, font: 2 });
-    grey_items.push(Txt { text: view.caps.to_uppercase(), cx: c, cy: c - 28.0, font: 1 });
-    grey_items.push(Txt { text: view.small.clone(), cx: c, cy: c + 18.0, font: 3 });
+    dark_items.push(Txt { text: view.big.clone(), cx: c, cy: c - 4.0 * k, font: 2 });
+    grey_items.push(Txt { text: view.caps.to_uppercase(), cx: c, cy: c - 28.0 * k, font: 1 });
+    grey_items.push(Txt { text: view.small.clone(), cx: c, cy: c + 18.0 * k, font: 3 });
+    if th.snow {
+        let mut v: u32 = 777;
+        for _ in 0..12 {
+            v = v.wrapping_mul(1664525).wrapping_add(1013904223);
+            let ang = (v >> 8) as f32 / 16_777_216.0 * TAU;
+            v = v.wrapping_mul(1664525).wrapping_add(1013904223);
+            let rad = r_in + 10.0 * k + (v >> 8) as f32 / 16_777_216.0 * (r_out - r_in - 20.0 * k);
+            grey_items.push(Txt { text: "*".into(), cx: c + rad * ang.cos(), cy: c + rad * ang.sin(), font: 4 });
+        }
+    }
 
-    for (items, color) in [(&dark_items, (28, 28, 34)), (&grey_items, (118, 120, 132)), (&white_items, (255, 255, 255))] {
+    let (hw, hh) = ((64.0 * k) as i32, (12.0 * k).max(10.0) as i32);
+    for (items, color) in [(&dark_items, text_c), (&grey_items, muted_c), (&white_items, hover_text)] {
         if items.is_empty() {
             continue;
         }
-        std::ptr::write_bytes(px2, 0, (S * S) as usize);
-        draw_pass(mem2, &fonts, items);
+        std::ptr::write_bytes(px2, 0, (s * s) as usize);
+        draw_pass(mem2, &fonts, items, hw, hh);
         composite(pixels, mask, color);
     }
     for f in fonts {
-        DeleteObject(f);
+        let _ = DeleteObject(f);
     }
 
     // ---- mostrar
     let dst = POINT { x: origin.0, y: origin.1 };
-    let size = SIZE { cx: S, cy: S };
+    let size_px = SIZE { cx: s, cy: s };
     let src = POINT { x: 0, y: 0 };
     let blend = BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, BlendFlags: 0, SourceConstantAlpha: 255, AlphaFormat: AC_SRC_ALPHA as u8 };
-    let shown = UpdateLayeredWindow(hwnd, screen, Some(&dst), Some(&size), mem, Some(&src), COLORREF(0), Some(&blend), ULW_ALPHA);
+    let shown = UpdateLayeredWindow(hwnd, screen, Some(&dst), Some(&size_px), mem, Some(&src), COLORREF(0), Some(&blend), ULW_ALPHA);
 
     SelectObject(mem2, old2);
-    DeleteObject(bmp2);
-    DeleteDC(mem2);
+    let _ = DeleteObject(bmp2);
+    let _ = DeleteDC(mem2);
     SelectObject(mem, old);
-    DeleteObject(bmp);
-    DeleteDC(mem);
+    let _ = DeleteObject(bmp);
+    let _ = DeleteDC(mem);
     ReleaseDC(None, screen);
     shown
 }

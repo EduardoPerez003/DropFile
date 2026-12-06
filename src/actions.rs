@@ -30,6 +30,14 @@ impl Mode {
             Mode::Actions => "Acciones",
         }
     }
+
+    pub fn key(self) -> &'static str {
+        match self {
+            Mode::Convert => "convert",
+            Mode::Tools => "tools",
+            Mode::Actions => "actions",
+        }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -130,6 +138,67 @@ pub fn kind_of(p: &Path) -> Kind {
 
 pub fn applies(a: &Action, files: &[PathBuf]) -> bool {
     a.kinds.is_empty() || (!files.is_empty() && files.iter().all(|f| a.kinds.contains(&kind_of(f))))
+}
+
+// ------------------------------------------------------------------ categorías de la rueda
+
+pub const CATS: [&str; 7] = ["Fotos", "Vídeo", "Audio", "PDF", "Documentos", "Comprimidos", "Cualquier archivo"];
+const CAT_KEYS: [&str; 7] = ["photos", "video", "audio", "pdf", "docs", "archives", "any"];
+
+fn cat_kind(c: usize) -> Option<Kind> {
+    match c {
+        0 => Some(Kind::Image),
+        1 => Some(Kind::Video),
+        2 => Some(Kind::Audio),
+        3 => Some(Kind::Pdf),
+        4 => Some(Kind::Doc),
+        5 => Some(Kind::Archive),
+        _ => None,
+    }
+}
+
+/// Categoría de un grupo de archivos: la de todos si coinciden, o "Cualquier archivo".
+pub fn cat_of(files: &[PathBuf]) -> usize {
+    let Some(first) = files.first() else { return 0 };
+    let k = kind_of(first);
+    if files.iter().all(|f| kind_of(f) == k) {
+        (0..6).find(|c| cat_kind(*c) == Some(k)).unwrap_or(6)
+    } else {
+        6
+    }
+}
+
+fn applies_cat(a: &Action, c: usize) -> bool {
+    a.kinds.is_empty() || cat_kind(c).is_some_and(|k| a.kinds.contains(&k))
+}
+
+/// Acciones de una categoría y modo en el orden elegido por el usuario: (acción, oculta).
+pub fn arranged(c: usize, mode: Mode, layout: &std::collections::HashMap<String, Vec<String>>) -> Vec<(&'static Action, bool)> {
+    let base: Vec<&'static Action> = ACTIONS.iter().filter(|a| a.mode == mode && applies_cat(a, c)).collect();
+    let mut out: Vec<(&'static Action, bool)> = vec![];
+    if let Some(saved) = layout.get(&layout_key(c, mode)) {
+        for e in saved {
+            let (name, hidden) = match e.strip_prefix('!') {
+                Some(n) => (n, true),
+                None => (e.as_str(), false),
+            };
+            if let Some(a) = base.iter().find(|a| a.label == name) {
+                if !out.iter().any(|(o, _)| std::ptr::eq(*o, *a)) {
+                    out.push((a, hidden));
+                }
+            }
+        }
+    }
+    for a in base {
+        if !out.iter().any(|(o, _)| std::ptr::eq(*o, a)) {
+            out.push((a, false));
+        }
+    }
+    out
+}
+
+pub fn layout_key(c: usize, mode: Mode) -> String {
+    format!("{}.{}", CAT_KEYS[c.min(6)], mode.key())
 }
 
 pub fn human(bytes: u64) -> String {

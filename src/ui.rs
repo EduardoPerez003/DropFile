@@ -1,0 +1,863 @@
+//! Ventana de Ajustes: barra lateral + páginas, dibujada a mano (sin controles de Windows) para gastar poca RAM.
+
+use std::cell::RefCell;
+
+use windows::core::*;
+use windows::Win32::Foundation::*;
+use windows::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_USE_IMMERSIVE_DARK_MODE};
+use windows::Win32::Graphics::Gdi::*;
+use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::UI::HiDpi::GetDpiForSystem;
+use windows::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture};
+use windows::Win32::UI::WindowsAndMessaging::*;
+
+use crate::actions::{self, Mode, CATS};
+use crate::raster::*;
+use crate::settings::{self, tr, tr_dyn, Settings};
+
+const PAGES: [&str; 5] = ["General", "Apariencia", "Atajos", "Rueda", "Acerca de"];
+const MODES: [Mode; 3] = Mode::ALL;
+
+#[derive(Clone, Copy, PartialEq)]
+enum B {
+    ExplorerOnly,
+    Steady,
+    Autostart,
+    Notify,
+    Reveal,
+    UndoBtn,
+    Christmas,
+    Accent,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum P {
+    Lang,
+    Theme,
+    Size,
+    WheelKey,
+    StartMode,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Cmd {
+    Page(usize),
+    Bool(B),
+    Pick(P, u8),
+    Preview,
+    Cat(usize),
+    WMode(usize),
+    WheelArea,
+    Save,
+    UndoEdit,
+    Reset,
+}
+
+struct Pal {
+    bg: Rgb,
+    side: Rgb,
+    card: Rgb,
+    border: Rgb,
+    text: Rgb,
+    muted: Rgb,
+    accent: Rgb,
+    on_accent: Rgb,
+    sel: Rgb,
+}
+
+fn palette(dark: bool, st: &Settings) -> Pal {
+    let accent = if st.accent { settings::system_accent() } else if dark { (185, 176, 236) } else { (92, 84, 190) };
+    let lum = 0.299 * accent.0 as f32 + 0.587 * accent.1 as f32 + 0.114 * accent.2 as f32;
+    let on_accent = if lum > 150.0 { (20, 20, 26) } else { (255, 255, 255) };
+    if dark {
+        Pal { bg: (27, 27, 33), side: (33, 33, 40), card: (37, 37, 45), border: (58, 58, 70), text: (236, 236, 242), muted: (150, 150, 164), accent, on_accent, sel: (52, 52, 66) }
+    } else {
+        Pal { bg: (244, 244, 248), side: (236, 236, 242), card: (255, 255, 255), border: (222, 222, 230), text: (24, 24, 30), muted: (108, 108, 122), accent, on_accent, sel: (226, 226, 238) }
+    }
+}
+
+pub struct Ui {
+    hwnd: HWND,
+    page: usize,
+    scroll: i32,
+    hits: Vec<(RECT, Cmd)>,
+    hover: Option<usize>,
+    mouse: (i32, i32),
+    fonts: Vec<HFONT>,
+    k: f32,
+    cat: usize,
+    wmode: usize,
+    edit: Vec<(&'static str, bool)>,
+    dirty: bool,
+    /// (porción de origen, x, y, ya se movió)
+    drag: Option<(usize, i32, i32, bool)>,
+    drag_target: Option<usize>,
+    autostart: bool,
+    content_h: i32,
+    wheel_geo: (f32, f32, f32, f32), // cx, cy, r_in, r_out del dibujo de la rueda de ajustes
+}
+
+thread_local! {
+    static UI: RefCell<Option<Ui>> = const { RefCell::new(None) };
+}
+
+fn with_ui<R>(f: impl FnOnce(&mut Ui) -> R) -> Option<R> {
+    UI.with(|u| u.try_borrow_mut().ok().and_then(|mut g| g.as_mut().map(f)))
+}
+
+fn load_edit(ui: &mut Ui) {
+    ui.edit = actions::arranged(ui.cat, MODES[ui.wmode], &settings::get().layout).into_iter().map(|(a, h)| (a.label, h)).collect();
+    ui.dirty = false;
+    ui.drag = None;
+    ui.drag_target = None;
+}
+
+fn rect(x: i32, y: i32, w: i32, h: i32) -> RECT {
+    RECT { left: x, top: y, right: x + w, bottom: y + h }
+}
+
+fn inside(r: &RECT, p: (i32, i32)) -> bool {
+    p.0 >= r.left && p.0 < r.right && p.1 >= r.top && p.1 < r.bottom
+}
+
+fn colorref(c: Rgb) -> COLORREF {
+    COLORREF(c.0 as u32 | (c.1 as u32) << 8 | (c.2 as u32) << 16)
+}
+
+// ------------------------------------------------------------------ abrir / cerrar
+
+pub fn open() {
+    unsafe {
+        let existing = with_ui(|u| u.hwnd);
+        if let Some(h) = existing {
+            let _ = ShowWindow(h, SW_RESTORE);
+            let _ = SetForegroundWindow(h);
+            return;
+        }
+        let Ok(module) = GetModuleHandleW(None) else { return };
+        let hinst: HINSTANCE = module.into();
+        let icon = LoadIconW(hinst, PCWSTR(1usize as *const u16)).unwrap_or_default();
+        RegisterClassExW(&WNDCLASSEXW {
+            cbSize: std::mem::size_of::<WNDCLASSEXW>() as u32,
+            lpfnWndProc: Some(proc),
+            hInstance: hinst,
+            hIcon: icon,
+            hCursor: LoadCursorW(None, IDC_ARROW).unwrap_or_default(),
+            lpszClassName: w!("DropFileSettings"),
+            ..Default::default()
+        });
+        let k = (GetDpiForSystem() as f32 / 96.0).max(1.0);
+        let title = HSTRING::from(format!("DropFile · {}", tr("Ajustes")));
+        let Ok(hwnd) = CreateWindowExW(
+            WINDOW_EX_STYLE(0),
+            w!("DropFileSettings"),
+            &title,
+            WS_OVERLAPPEDWINDOW,
+            CW_USEDEFAULT,
+            CW_USEDEFAULT,
+            (980.0 * k) as i32,
+            (720.0 * k) as i32,
+            None,
+            None,
+            hinst,
+            None,
+        ) else {
+            return;
+        };
+        let face = w!("Segoe UI");
+        let mk = |h: i32, wt: i32| {
+            CreateFontW(-((h as f32 * k) as i32), 0, 0, 0, wt, 0, 0, 0, DEFAULT_CHARSET.0 as u32, OUT_DEFAULT_PRECIS.0 as u32, CLIP_DEFAULT_PRECIS.0 as u32, CLEARTYPE_QUALITY.0 as u32, 0, face)
+        };
+        let fonts = vec![mk(15, 600), mk(13, 400), mk(26, 600), mk(14, 600), mk(15, 500), mk(11, 600)];
+        let mut ui = Ui {
+            hwnd,
+            page: 0,
+            scroll: 0,
+            hits: vec![],
+            hover: None,
+            mouse: (0, 0),
+            fonts,
+            k,
+            cat: 0,
+            wmode: 0,
+            edit: vec![],
+            dirty: false,
+            drag: None,
+            drag_target: None,
+            autostart: crate::autostart_enabled(),
+            content_h: 0,
+            wheel_geo: (0.0, 0.0, 0.0, 0.0),
+        };
+        load_edit(&mut ui);
+        UI.with(|u| *u.borrow_mut() = Some(ui));
+        apply_title_bar(hwnd);
+        let _ = ShowWindow(hwnd, SW_SHOW);
+        let _ = SetForegroundWindow(hwnd);
+    }
+}
+
+fn apply_title_bar(hwnd: HWND) {
+    unsafe {
+        let dark: i32 = settings::is_dark() as i32;
+        let _ = DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, &dark as *const i32 as *const std::ffi::c_void, 4);
+    }
+}
+
+/// Vuelve a pintar (tras cambiar un ajuste desde fuera de la ventana).
+pub fn refresh() {
+    if let Some(h) = with_ui(|u| u.hwnd) {
+        apply_title_bar(h);
+        unsafe {
+            let _ = InvalidateRect(h, None, false);
+        }
+    }
+}
+
+// ------------------------------------------------------------------ mensajes
+
+unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+    match msg {
+        WM_PAINT => {
+            paint(hwnd);
+            LRESULT(0)
+        }
+        WM_ERASEBKGND => LRESULT(1),
+        WM_SIZE => {
+            let _ = InvalidateRect(hwnd, None, false);
+            LRESULT(0)
+        }
+        WM_GETMINMAXINFO => {
+            let mmi = &mut *(l.0 as *mut MINMAXINFO);
+            let k = with_ui(|u| u.k).unwrap_or(1.0);
+            mmi.ptMinTrackSize = POINT { x: (760.0 * k) as i32, y: (520.0 * k) as i32 };
+            LRESULT(0)
+        }
+        WM_MOUSEMOVE => {
+            let (x, y) = (l.0 as i16 as i32, (l.0 >> 16) as i16 as i32);
+            let redraw = with_ui(|u| {
+                u.mouse = (x, y);
+                let hv = u.hits.iter().position(|(r, _)| inside(r, (x, y)));
+                let mut redraw = hv != u.hover;
+                u.hover = hv;
+                if let Some((from, sx, sy, moved)) = u.drag {
+                    let moved = moved || (x - sx).abs() > 6 || (y - sy).abs() > 6;
+                    u.drag = Some((from, sx, sy, moved));
+                    let t = wheel_index(u, (x, y));
+                    if t != u.drag_target || moved {
+                        u.drag_target = t;
+                        redraw = true;
+                    }
+                }
+                redraw
+            })
+            .unwrap_or(false);
+            if redraw {
+                let _ = InvalidateRect(hwnd, None, false);
+            }
+            LRESULT(0)
+        }
+        WM_LBUTTONDOWN => {
+            let (x, y) = (l.0 as i16 as i32, (l.0 >> 16) as i16 as i32);
+            let cmd = with_ui(|u| u.hits.iter().find(|(r, _)| inside(r, (x, y))).map(|(_, c)| *c)).flatten();
+            match cmd {
+                Some(Cmd::WheelArea) => {
+                    with_ui(|u| {
+                        if let Some(i) = wheel_index(u, (x, y)) {
+                            u.drag = Some((i, x, y, false));
+                            u.drag_target = Some(i);
+                        }
+                    });
+                    SetCapture(hwnd);
+                }
+                Some(c) => click(c),
+                None => {}
+            }
+            let _ = InvalidateRect(hwnd, None, false);
+            LRESULT(0)
+        }
+        WM_LBUTTONUP => {
+            let _ = ReleaseCapture();
+            with_ui(|u| {
+                if let Some((from, _, _, moved)) = u.drag.take() {
+                    if moved {
+                        if let Some(to) = u.drag_target {
+                            if to != from && from < u.edit.len() && to < u.edit.len() {
+                                let item = u.edit.remove(from);
+                                u.edit.insert(to, item);
+                                u.dirty = true;
+                            }
+                        }
+                    } else if from < u.edit.len() {
+                        // un clic sin arrastrar oculta o recupera la porción (siempre queda al menos una visible)
+                        let visible = u.edit.iter().filter(|e| !e.1).count();
+                        if u.edit[from].1 || visible > 1 {
+                            u.edit[from].1 = !u.edit[from].1;
+                            u.dirty = true;
+                        }
+                    }
+                    u.drag_target = None;
+                }
+            });
+            let _ = InvalidateRect(hwnd, None, false);
+            LRESULT(0)
+        }
+        WM_MOUSEWHEEL => {
+            let delta = ((w.0 >> 16) as i16) as i32;
+            let _ = with_ui(|u| {
+                let mut rc = RECT::default();
+                let _ = GetClientRect(u.hwnd, &mut rc);
+                let max = (u.content_h - rc.bottom + (24.0 * u.k) as i32).max(0);
+                u.scroll = (u.scroll - delta / 2).clamp(0, max);
+            });
+            let _ = InvalidateRect(hwnd, None, false);
+            LRESULT(0)
+        }
+        WM_DESTROY => {
+            UI.with(|u| {
+                if let Some(ui) = u.borrow_mut().take() {
+                    for f in ui.fonts {
+                        let _ = DeleteObject(f);
+                    }
+                }
+            });
+            crate::trim_memory();
+            LRESULT(0)
+        }
+        _ => DefWindowProcW(hwnd, msg, w, l),
+    }
+}
+
+fn wheel_index(u: &Ui, p: (i32, i32)) -> Option<usize> {
+    let (cx, cy, ri, ro) = u.wheel_geo;
+    slice_at(u.edit.len(), p.0 as f32 - cx, p.1 as f32 - cy, ri, ro)
+}
+
+fn click(c: Cmd) {
+    let mut preview = false;
+    let mut apply = false;
+    with_ui(|u| match c {
+        Cmd::Page(i) => {
+            u.page = i;
+            u.scroll = 0;
+            if i == 3 {
+                load_edit(u);
+            }
+        }
+        Cmd::Bool(b) => {
+            if b == B::Autostart {
+                crate::set_autostart(!u.autostart);
+                u.autostart = crate::autostart_enabled();
+            } else {
+                settings::update(|s| match b {
+                    B::ExplorerOnly => s.explorer_only = !s.explorer_only,
+                    B::Steady => s.steady = !s.steady,
+                    B::Notify => s.notify = !s.notify,
+                    B::Reveal => s.reveal = !s.reveal,
+                    B::UndoBtn => s.undo = !s.undo,
+                    B::Christmas => s.christmas = !s.christmas,
+                    B::Accent => s.accent = !s.accent,
+                    B::Autostart => {}
+                });
+                apply = true;
+            }
+        }
+        Cmd::Pick(p, v) => {
+            settings::update(|s| match p {
+                P::Lang => s.lang = v,
+                P::Theme => s.theme = v,
+                P::Size => s.size = v,
+                P::WheelKey => s.wheel_key = v,
+                P::StartMode => s.start_mode = v,
+            });
+            apply = true;
+            if p == P::Size {
+                preview = true;
+            }
+        }
+        Cmd::Preview => preview = true,
+        Cmd::Cat(i) => {
+            u.cat = i;
+            load_edit(u);
+        }
+        Cmd::WMode(i) => {
+            u.wmode = i;
+            load_edit(u);
+        }
+        Cmd::WheelArea => {}
+        Cmd::Save => {
+            if u.dirty {
+                let key = actions::layout_key(u.cat, MODES[u.wmode]);
+                let value: Vec<String> = u.edit.iter().map(|(l, h)| if *h { format!("!{l}") } else { l.to_string() }).collect();
+                settings::update(|s| {
+                    s.layout.insert(key, value);
+                });
+                u.dirty = false;
+                apply = true;
+            }
+        }
+        Cmd::UndoEdit => load_edit(u),
+        Cmd::Reset => {
+            let key = actions::layout_key(u.cat, MODES[u.wmode]);
+            settings::update(|s| {
+                s.layout.remove(&key);
+            });
+            load_edit(u);
+            apply = true;
+        }
+    });
+    if apply {
+        crate::apply_settings();
+    }
+    if preview {
+        crate::preview_wheel();
+    }
+}
+
+// ------------------------------------------------------------------ dibujo
+
+struct Snap {
+    page: usize,
+    scroll: i32,
+    mouse: (i32, i32),
+    k: f32,
+    cat: usize,
+    wmode: usize,
+    edit: Vec<(&'static str, bool)>,
+    dirty: bool,
+    drag: Option<(usize, i32, i32, bool)>,
+    drag_target: Option<usize>,
+    autostart: bool,
+}
+
+unsafe fn paint(hwnd: HWND) {
+    let mut ps = PAINTSTRUCT::default();
+    let hdc = BeginPaint(hwnd, &mut ps);
+    let mut rc = RECT::default();
+    let _ = GetClientRect(hwnd, &mut rc);
+    let (w, h) = (rc.right.max(1), rc.bottom.max(1));
+
+    let snap = with_ui(|u| Snap {
+        page: u.page,
+        scroll: u.scroll,
+        mouse: u.mouse,
+        k: u.k,
+        cat: u.cat,
+        wmode: u.wmode,
+        edit: u.edit.clone(),
+        dirty: u.dirty,
+        drag: u.drag,
+        drag_target: u.drag_target,
+        autostart: u.autostart,
+    });
+    let fonts = with_ui(|u| u.fonts.clone());
+    if let (Some(snap), Some(fonts)) = (snap, fonts) {
+        let mem = CreateCompatibleDC(hdc);
+        if let Ok((bmp, px)) = dib(mem, w, h) {
+            let old = SelectObject(mem, bmp);
+            let st = settings::get();
+            let dark = settings::is_dark();
+            let pixels = std::slice::from_raw_parts_mut(px, (w * h) as usize);
+            let mut ctx = Ctx { buf: Buf { px: pixels, w, h }, dc: mem, p: palette(dark, &st), k: snap.k, fonts: &fonts, hits: vec![], mouse: snap.mouse, dark };
+            let (content_h, geo) = render(&mut ctx, &snap, &st);
+            let hits = std::mem::take(&mut ctx.hits);
+            let _ = BitBlt(hdc, 0, 0, w, h, mem, 0, 0, SRCCOPY);
+            with_ui(|u| {
+                u.hits = hits;
+                u.content_h = content_h;
+                u.wheel_geo = geo;
+                u.hover = u.hits.iter().position(|(r, _)| inside(r, u.mouse));
+            });
+            SelectObject(mem, old);
+            let _ = DeleteObject(bmp);
+        }
+        let _ = DeleteDC(mem);
+    }
+    let _ = EndPaint(hwnd, &ps);
+}
+
+struct Ctx<'a> {
+    buf: Buf<'a>,
+    dc: HDC,
+    p: Pal,
+    k: f32,
+    fonts: &'a [HFONT],
+    hits: Vec<(RECT, Cmd)>,
+    mouse: (i32, i32),
+    dark: bool,
+}
+
+const ALIGN_L: DRAW_TEXT_FORMAT = DRAW_TEXT_FORMAT(DT_LEFT.0 | DT_NOPREFIX.0);
+
+impl<'a> Ctx<'a> {
+    fn px(&self, v: f32) -> i32 {
+        (v * self.k).round() as i32
+    }
+
+    fn text(&self, s: &str, r: RECT, font: usize, color: Rgb, flags: DRAW_TEXT_FORMAT) {
+        unsafe {
+            let old = SelectObject(self.dc, self.fonts[font]);
+            SetBkMode(self.dc, TRANSPARENT);
+            SetTextColor(self.dc, colorref(color));
+            let mut wide: Vec<u16> = s.encode_utf16().collect();
+            let mut r = r;
+            DrawTextW(self.dc, &mut wide, &mut r, flags | DT_NOPREFIX);
+            SelectObject(self.dc, old);
+        }
+    }
+
+    /// (ancho, alto) del texto; con `max_w` > 0 se parte en líneas.
+    fn measure(&self, s: &str, font: usize, max_w: i32) -> (i32, i32) {
+        unsafe {
+            let old = SelectObject(self.dc, self.fonts[font]);
+            let mut wide: Vec<u16> = s.encode_utf16().collect();
+            let mut r = RECT { left: 0, top: 0, right: if max_w > 0 { max_w } else { 10000 }, bottom: 0 };
+            let flags = if max_w > 0 { DT_CALCRECT | DT_WORDBREAK | DT_NOPREFIX } else { DT_CALCRECT | DT_SINGLELINE | DT_NOPREFIX };
+            DrawTextW(self.dc, &mut wide, &mut r, flags);
+            SelectObject(self.dc, old);
+            (r.right - r.left, r.bottom - r.top)
+        }
+    }
+
+    fn hot(&self, r: &RECT) -> bool {
+        inside(r, self.mouse)
+    }
+
+    fn add_hit(&mut self, r: RECT, c: Cmd) {
+        self.hits.push((r, c));
+    }
+
+    fn card(&mut self, r: RECT) {
+        let (x, y, w, h) = (r.left as f32, r.top as f32, (r.right - r.left) as f32, (r.bottom - r.top) as f32);
+        let rad = self.px(8.0) as f32;
+        self.buf.rrect(x, y, w, h, rad, self.p.card, 1.0);
+        self.buf.rrect_border(x, y, w, h, rad, 1.0, self.p.border, 1.0);
+    }
+
+    /// Tarjeta con título y descripción; devuelve su rectángulo. `ctrl_w` = ancho reservado para el control de la derecha.
+    fn row(&mut self, x: i32, y: i32, w: i32, title: &str, desc: &str, ctrl_w: i32, extra_h: i32) -> RECT {
+        let pad = self.px(18.0);
+        let text_w = (w - pad * 2 - ctrl_w - self.px(16.0)).max(self.px(120.0));
+        let (_, dh) = if desc.is_empty() { (0, 0) } else { self.measure(desc, 1, text_w) };
+        let h = (self.px(16.0) + self.px(22.0) + dh + self.px(16.0) + extra_h).max(self.px(62.0));
+        let r = rect(x, y, w, h);
+        self.card(r);
+        self.text(title, rect(x + pad, y + self.px(14.0), text_w, self.px(22.0)), 0, self.p.text, ALIGN_L);
+        if !desc.is_empty() {
+            self.text(desc, rect(x + pad, y + self.px(37.0), text_w, dh + 2), 1, self.p.muted, DT_LEFT | DT_WORDBREAK);
+        }
+        r
+    }
+
+    fn toggle(&mut self, row: &RECT, on: bool, cmd: Cmd) {
+        let (tw, th) = (self.px(44.0), self.px(24.0));
+        let x = row.right - self.px(18.0) - tw;
+        let y = (row.top + row.bottom) / 2 - th / 2;
+        let r = rect(x, y, tw, th);
+        let accent = self.p.accent;
+        if on {
+            self.buf.rrect(x as f32, y as f32, tw as f32, th as f32, th as f32 / 2.0, accent, 1.0);
+        } else {
+            self.buf.rrect_border(x as f32, y as f32, tw as f32, th as f32, th as f32 / 2.0, 1.5, self.p.muted, 1.0);
+        }
+        let kr = th as f32 / 2.0 - self.px(4.0) as f32;
+        let kx = if on { x as f32 + tw as f32 - th as f32 / 2.0 } else { x as f32 + th as f32 / 2.0 };
+        let knob = if on { self.p.on_accent } else { self.p.muted };
+        self.buf.circle(kx, y as f32 + th as f32 / 2.0, kr, knob, 1.0);
+        let label = if on { tr("Sí") } else { tr("No") };
+        self.text(label, rect(x - self.px(60.0), y, self.px(52.0), th), 3, self.p.muted, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
+        self.add_hit(rect(x - self.px(60.0), y - self.px(6.0), tw + self.px(60.0), th + self.px(12.0)), cmd);
+        let _ = r;
+    }
+
+    fn seg_width(&self, labels: &[String]) -> i32 {
+        labels.iter().map(|l| self.measure(l, 3, 0).0 + self.px(30.0)).sum::<i32>() + self.px(8.0)
+    }
+
+    /// Selector segmentado alineado a la derecha (o centrado en `center_x` si se indica).
+    fn seg(&mut self, x: i32, y: i32, labels: &[String], selected: usize, cmds: &[Cmd]) {
+        let h = self.px(34.0);
+        let total = self.seg_width(labels);
+        self.buf.rrect(x as f32, y as f32, total as f32, h as f32, self.px(8.0) as f32, self.p.bg, if self.dark { 0.55 } else { 0.5 });
+        self.buf.rrect_border(x as f32, y as f32, total as f32, h as f32, self.px(8.0) as f32, 1.0, self.p.border, 1.0);
+        let mut cx = x + self.px(4.0);
+        for (i, label) in labels.iter().enumerate() {
+            let wi = self.measure(label, 3, 0).0 + self.px(30.0);
+            let r = rect(cx, y + self.px(4.0), wi, h - self.px(8.0));
+            if i == selected {
+                self.buf.rrect(r.left as f32, r.top as f32, wi as f32, (h - self.px(8.0)) as f32, self.px(6.0) as f32, self.p.accent, 1.0);
+            } else if self.hot(&r) {
+                self.buf.rrect(r.left as f32, r.top as f32, wi as f32, (h - self.px(8.0)) as f32, self.px(6.0) as f32, self.p.sel, 1.0);
+            }
+            let color = if i == selected { self.p.on_accent } else { self.p.text };
+            self.text(label, r, 3, color, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+            self.add_hit(r, cmds[i]);
+            cx += wi;
+        }
+    }
+
+    fn row_seg(&mut self, row: &RECT, labels: &[String], selected: usize, cmds: &[Cmd]) {
+        let total = self.seg_width(labels);
+        let x = row.right - self.px(18.0) - total;
+        let y = (row.top + row.bottom) / 2 - self.px(17.0);
+        self.seg(x, y, labels, selected, cmds);
+    }
+
+    fn button(&mut self, x: i32, y: i32, label: &str, primary: bool, enabled: bool, cmd: Cmd) -> i32 {
+        let w = self.measure(label, 3, 0).0 + self.px(40.0);
+        let h = self.px(38.0);
+        let r = rect(x, y, w, h);
+        let hot = enabled && self.hot(&r);
+        let (fill, fg) = if primary {
+            (if enabled { self.p.accent } else { mix(self.p.accent, self.p.bg, 0.6) }, if enabled { self.p.on_accent } else { mix(self.p.on_accent, self.p.bg, 0.4) })
+        } else {
+            (if hot { self.p.sel } else { self.p.card }, if enabled { self.p.text } else { self.p.muted })
+        };
+        self.buf.rrect(x as f32, y as f32, w as f32, h as f32, self.px(8.0) as f32, fill, 1.0);
+        if !primary {
+            self.buf.rrect_border(x as f32, y as f32, w as f32, h as f32, self.px(8.0) as f32, 1.0, self.p.border, 1.0);
+        }
+        self.text(label, r, 3, fg, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+        if enabled {
+            self.add_hit(r, cmd);
+        }
+        w
+    }
+}
+
+fn toggle_row(c: &mut Ctx, x: i32, y: &mut i32, w: i32, title: &str, desc: &str, on: bool, b: B) {
+    let r = c.row(x, *y, w, tr_dyn(title).as_str(), tr_dyn(desc).as_str(), c.px(120.0), 0);
+    c.toggle(&r, on, Cmd::Bool(b));
+    *y += r.bottom - r.top + c.px(8.0);
+}
+
+fn render(c: &mut Ctx, s: &Snap, st: &Settings) -> (i32, (f32, f32, f32, f32)) {
+    c.buf.clear(c.p.bg);
+    let (w, h) = (c.buf.w, c.buf.h);
+    let side = c.px(214.0);
+    let x0 = side + c.px(30.0);
+    let cw = (w - x0 - c.px(30.0)).max(c.px(320.0));
+    let mut y = c.px(24.0) - s.scroll;
+    let mut geo = (0.0, 0.0, 0.0, 0.0);
+
+    // título de la página
+    c.text(&tr_dyn(PAGES[s.page]), rect(x0, y, cw, c.px(40.0)), 2, c.p.text, ALIGN_L);
+    y += c.px(52.0);
+
+    match s.page {
+        0 => {
+            toggle_row(c, x0, &mut y, cw, "Funcionar solo en el Explorador", "La rueda se abre solo con archivos que arrastres desde el Explorador o el escritorio. Actívalo si al arrastrar con Shift en otras apps (Photoshop, Illustrator, Figma) se abre sin querer.", st.explorer_only, B::ExplorerOnly);
+            toggle_row(c, x0, &mut y, cw, "Clics firmes", "Un pequeño temblor al hacer clic nunca se convierte en arrastre, así no se copian ni mueven archivos por error en ninguna app. Desactivado deja Windows como estaba.", st.steady, B::Steady);
+            toggle_row(c, x0, &mut y, cw, "Iniciar con Windows", "DropFile arranca en silencio en la bandeja, listo cuando arrastres un archivo.", s.autostart, B::Autostart);
+            toggle_row(c, x0, &mut y, cw, "Mostrar avisos al terminar", "Muestra la tarjeta con el resultado unos segundos al terminar una tarea. Los problemas siempre se muestran.", st.notify, B::Notify);
+            toggle_row(c, x0, &mut y, cw, "Mostrar archivos nuevos en el Explorador", "Abre la carpeta y selecciona el resultado tras cada conversión.", st.reveal, B::Reveal);
+            toggle_row(c, x0, &mut y, cw, "Botón Deshacer", "Cada conversión terminada ofrece Deshacer unos segundos: mueve lo que se acaba de crear a la Papelera.", st.undo, B::UndoBtn);
+        }
+        1 => {
+            // idioma
+            let labels: Vec<String> = ["Windows", "Español", "English"].iter().map(|s| s.to_string()).collect();
+            let r = c.row(x0, y, cw, &tr("Idioma"), &tr("Windows: el mismo idioma que Windows. DropFile habla español e inglés."), c.seg_width(&labels) + c.px(10.0), 0);
+            c.row_seg(&r, &labels, st.lang as usize, &[Cmd::Pick(P::Lang, 0), Cmd::Pick(P::Lang, 1), Cmd::Pick(P::Lang, 2)]);
+            y += r.bottom - r.top + c.px(8.0);
+
+            // tema
+            let card_h = c.px(200.0);
+            let r = rect(x0, y, cw, card_h);
+            c.card(r);
+            c.text(&tr("Tema"), rect(x0 + c.px(18.0), y + c.px(14.0), cw, c.px(22.0)), 0, c.p.text, ALIGN_L);
+            c.text(&tr("Los cambios se aplican al instante a todo DropFile."), rect(x0 + c.px(18.0), y + c.px(37.0), cw, c.px(20.0)), 1, c.p.muted, ALIGN_L);
+            for i in 0..3u8 {
+                let (tw, th) = (c.px(140.0), c.px(88.0));
+                let tx = x0 + c.px(18.0) + i as i32 * (tw + c.px(16.0));
+                let ty = y + c.px(68.0);
+                let (light, darkc) = ((244, 244, 248), (27, 27, 33));
+                let rad = c.px(8.0) as f32;
+                match i {
+                    0 => {
+                        c.buf.rrect(tx as f32, ty as f32, tw as f32, th as f32, rad, light, 1.0);
+                        // mitad oscura a la derecha
+                        for yy in ty..ty + th {
+                            for xx in (tx + tw / 2)..(tx + tw - 2) {
+                                c.buf.blend(xx, yy, darkc, 1.0);
+                            }
+                        }
+                        c.buf.circle((tx + tw / 2) as f32, (ty + th / 2) as f32, c.px(15.0) as f32, (255, 255, 255), 1.0);
+                    }
+                    1 => {
+                        c.buf.rrect(tx as f32, ty as f32, tw as f32, th as f32, rad, light, 1.0);
+                        c.buf.circle((tx + tw / 2) as f32, (ty + th / 2) as f32, c.px(16.0) as f32, (255, 255, 255), 1.0);
+                        c.buf.circle((tx + tw / 2) as f32, (ty + th / 2) as f32, c.px(16.0) as f32, (30, 30, 36), 0.12);
+                    }
+                    _ => {
+                        c.buf.rrect(tx as f32, ty as f32, tw as f32, th as f32, rad, darkc, 1.0);
+                        c.buf.circle((tx + tw / 2) as f32, (ty + th / 2) as f32, c.px(16.0) as f32, (52, 52, 62), 1.0);
+                    }
+                }
+                let sel = st.theme == i;
+                let rr = rect(tx, ty, tw, th);
+                if sel {
+                    c.buf.rrect_border(tx as f32 - 2.0, ty as f32 - 2.0, tw as f32 + 4.0, th as f32 + 4.0, rad + 2.0, 2.5, c.p.accent, 1.0);
+                } else {
+                    c.buf.rrect_border(tx as f32, ty as f32, tw as f32, th as f32, rad, 1.0, c.p.border, 1.0);
+                }
+                let name = [tr("Sistema"), tr("Claro"), tr("Oscuro")][i as usize];
+                c.text(name, rect(tx, ty + th + c.px(6.0), tw, c.px(22.0)), 3, c.p.text, DT_CENTER | DT_SINGLELINE);
+                c.add_hit(rr, Cmd::Pick(P::Theme, i));
+            }
+            y += card_h + c.px(8.0);
+
+            toggle_row(c, x0, &mut y, cw, "Aspecto navideño", "Nieve en la rueda y en las ventanas de DropFile.", st.christmas, B::Christmas);
+            toggle_row(c, x0, &mut y, cw, "Usar el color de énfasis de Windows", "Resalta las opciones de la rueda con el color de tu sistema en lugar de blanco y negro.", st.accent, B::Accent);
+
+            // tamaño
+            let labels: Vec<String> = ["Pequeña", "Compacta", "Estándar", "Grande"].iter().map(|s| tr_dyn(s)).collect();
+            let r = c.row(x0, y, cw, &tr("Tamaño de la rueda"), "", c.seg_width(&labels) + c.px(10.0), c.px(0.0));
+            let link = tr("Ver la rueda");
+            let (lw, lh) = c.measure(link, 3, 0);
+            let lr = rect(x0 + c.px(18.0), r.top + c.px(36.0), lw, lh);
+            c.text(link, lr, 3, c.p.accent, ALIGN_L);
+            c.add_hit(lr, Cmd::Preview);
+            c.row_seg(&r, &labels, st.size as usize, &[Cmd::Pick(P::Size, 0), Cmd::Pick(P::Size, 1), Cmd::Pick(P::Size, 2), Cmd::Pick(P::Size, 3)]);
+            y += r.bottom - r.top + c.px(8.0);
+        }
+        2 => {
+            let labels: Vec<String> = ["Shift", "Ctrl"].iter().map(|s| s.to_string()).collect();
+            let r = c.row(x0, y, cw, &tr("Tecla de la rueda"), &tr("Toca la tecla mientras arrastras para abrir la rueda; tócala otra vez para cambiar de modo."), c.seg_width(&labels) + c.px(10.0), 0);
+            c.row_seg(&r, &labels, st.wheel_key as usize, &[Cmd::Pick(P::WheelKey, 0), Cmd::Pick(P::WheelKey, 1)]);
+            y += r.bottom - r.top + c.px(8.0);
+        }
+        3 => {
+            let intro = tr("Haz clic en una porción para ocultarla (otra vez para recuperarla). Arrastra una porción para moverla. Luego pulsa Guardar.");
+            let (_, ih) = c.measure(intro, 1, cw);
+            c.text(intro, rect(x0, y, cw, ih + 2), 1, c.p.muted, DT_LEFT | DT_WORDBREAK);
+            y += ih + c.px(12.0);
+
+            // empezar en
+            let labels: Vec<String> = MODES.iter().map(|m| tr_dyn(m.name())).collect();
+            let r = c.row(x0, y, cw, &tr("Empezar en"), &tr("Abre la rueda en Herramientas o Acciones en lugar de Convertir."), c.seg_width(&labels) + c.px(10.0), 0);
+            c.row_seg(&r, &labels, st.start_mode as usize, &[Cmd::Pick(P::StartMode, 0), Cmd::Pick(P::StartMode, 1), Cmd::Pick(P::StartMode, 2)]);
+            y += r.bottom - r.top + c.px(8.0);
+
+            // tarjeta con pestañas y rueda
+            let card_h = c.px(500.0);
+            let card = rect(x0, y, cw, card_h);
+            c.card(card);
+            let cats: Vec<String> = CATS.iter().map(|s| tr_dyn(s)).collect();
+            let cat_cmds: Vec<Cmd> = (0..cats.len()).map(Cmd::Cat).collect();
+            let tw = c.seg_width(&cats);
+            c.seg(x0 + (cw - tw) / 2, y + c.px(14.0), &cats, s.cat, &cat_cmds);
+            let modes: Vec<String> = MODES.iter().map(|m| tr_dyn(m.name())).collect();
+            let mw = c.seg_width(&modes);
+            c.seg(x0 + (cw - mw) / 2, y + c.px(58.0), &modes, s.wmode, &[Cmd::WMode(0), Cmd::WMode(1), Cmd::WMode(2)]);
+
+            // rueda editable
+            let (cx, cy) = ((x0 + cw / 2) as f32, (y + c.px(300.0)) as f32);
+            let (ri, ro) = (c.px(58.0) as f32, c.px(168.0) as f32);
+            geo = (cx, cy, ri, ro);
+            let n = s.edit.len();
+            c.buf.circle(cx, cy, ro + c.px(6.0) as f32, c.p.border, 0.55);
+            c.buf.circle(cx, cy, ro + c.px(5.0) as f32, c.p.card, 1.0);
+            let step = std::f32::consts::TAU / n.max(1) as f32;
+            let slice_fill = if c.dark { (50, 50, 62) } else { (238, 238, 246) };
+            for (i, (label, hidden)) in s.edit.iter().enumerate() {
+                let center = i as f32 * step;
+                let half = if n == 1 { std::f32::consts::PI } else { step / 2.0 };
+                let is_src = s.drag.is_some_and(|d| d.3 && d.0 == i);
+                let is_dst = s.drag.is_some_and(|d| d.3) && s.drag_target == Some(i) && !is_src;
+                if *hidden {
+                    c.buf.slice(cx, cy, ri, ro, center, half, c.p.muted, 0.9, true);
+                } else {
+                    c.buf.slice(cx, cy, ri, ro, center, half, slice_fill, 1.0, false);
+                }
+                if is_src {
+                    c.buf.slice(cx, cy, ri, ro, center, half, c.p.accent, 0.25, false);
+                }
+                if is_dst {
+                    c.buf.slice(cx, cy, ri, ro, center, half, c.p.accent, 0.55, false);
+                }
+                let rm = (ri + ro) / 2.0;
+                let (lx, ly) = (cx + rm * center.sin(), cy - rm * center.cos());
+                let r = rect(lx as i32 - c.px(60.0), ly as i32 - c.px(12.0), c.px(120.0), c.px(24.0));
+                let color = if *hidden { c.p.muted } else { c.p.text };
+                c.text(&tr_dyn(label), r, 3, color, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+            }
+            // centro
+            c.buf.circle(cx, cy, ri - c.px(8.0) as f32, c.p.border, 1.0);
+            c.buf.circle(cx, cy, ri - c.px(9.5) as f32, c.p.card, 1.0);
+            let shown = s.edit.iter().filter(|e| !e.1).count();
+            let big = format!("{} {} {}", shown, tr("de"), n);
+            c.text(&big, rect(cx as i32 - c.px(46.0), cy as i32 - c.px(24.0), c.px(92.0), c.px(26.0)), 0, c.p.text, DT_CENTER | DT_SINGLELINE);
+            c.text(tr("en la rueda"), rect(cx as i32 - c.px(46.0), cy as i32 + c.px(4.0), c.px(92.0), c.px(20.0)), 1, c.p.muted, DT_CENTER | DT_SINGLELINE);
+            c.add_hit(rect((cx - ro) as i32, (cy - ro) as i32, (ro * 2.0) as i32, (ro * 2.0) as i32), Cmd::WheelArea);
+            y += card_h + c.px(14.0);
+
+            // botones
+            let bx = x0;
+            c.button(bx, y, &tr("Restablecer"), false, true, Cmd::Reset);
+            let save_w = c.measure(&tr("Guardar"), 3, 0).0 + c.px(40.0);
+            let undo_w = c.measure(&tr("Deshacer cambios"), 3, 0).0 + c.px(40.0);
+            let right = x0 + cw;
+            c.button(right - save_w, y, &tr("Guardar"), true, s.dirty, Cmd::Save);
+            c.button(right - save_w - c.px(10.0) - undo_w, y, &tr("Deshacer cambios"), false, s.dirty, Cmd::UndoEdit);
+            y += c.px(48.0);
+        }
+        _ => {
+            let r = rect(x0, y, cw, c.px(190.0));
+            c.card(r);
+            c.text("DropFile", rect(x0 + c.px(20.0), y + c.px(16.0), cw, c.px(34.0)), 2, c.p.text, ALIGN_L);
+            let lines = [
+                format!("{} {}", tr("Versión"), env!("CARGO_PKG_VERSION")),
+                format!("{}: Eduardo Perez", tr("Autor")),
+                tr("Arrastra archivos, toca Shift y suéltalos sobre la rueda para convertirlos al instante.").to_string(),
+                tr("Todo funciona en tu equipo: sin subidas, sin cuenta, sin telemetría.").to_string(),
+            ];
+            let mut ly = y + c.px(62.0);
+            for (i, line) in lines.iter().enumerate() {
+                let (_, lh) = c.measure(line, 1, cw - c.px(40.0));
+                c.text(line, rect(x0 + c.px(20.0), ly, cw - c.px(40.0), lh + 2), if i < 2 { 0 } else { 1 }, if i < 2 { c.p.text } else { c.p.muted }, DT_LEFT | DT_WORDBREAK);
+                ly += lh + c.px(8.0);
+            }
+            y += c.px(200.0);
+        }
+    }
+
+    // nieve decorativa
+    if st.christmas {
+        snow(c, side, w, h, s.page);
+    }
+
+    // barra lateral (encima del contenido)
+    let sr = rect(0, 0, side, h);
+    c.buf.rrect(0.0, 0.0, side as f32, h as f32, 0.0, c.p.side, 1.0);
+    c.text("DropFile", rect(c.px(22.0), c.px(22.0), side, c.px(30.0)), 2, c.p.text, ALIGN_L);
+    let mut ny = c.px(78.0);
+    for (i, name) in PAGES.iter().enumerate() {
+        let r = rect(c.px(12.0), ny, side - c.px(24.0), c.px(40.0));
+        if i == s.page {
+            c.buf.rrect(r.left as f32, r.top as f32, (r.right - r.left) as f32, (r.bottom - r.top) as f32, c.px(8.0) as f32, c.p.sel, 1.0);
+            c.buf.rrect(r.left as f32 + c.px(4.0) as f32, r.top as f32 + c.px(10.0) as f32, c.px(3.0) as f32, (r.bottom - r.top - c.px(20.0)) as f32, 1.5, c.p.accent, 1.0);
+        } else if c.hot(&r) {
+            c.buf.rrect(r.left as f32, r.top as f32, (r.right - r.left) as f32, (r.bottom - r.top) as f32, c.px(8.0) as f32, c.p.sel, 0.6);
+        }
+        c.text(&tr_dyn(name), rect(r.left + c.px(20.0), r.top, r.right - r.left - c.px(20.0), r.bottom - r.top), 4, c.p.text, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        c.add_hit(r, Cmd::Page(i));
+        ny += c.px(46.0);
+    }
+    let _ = sr;
+    (y + s.scroll, geo)
+}
+
+/// Copos de nieve fijos (posiciones pseudoaleatorias) detrás de la barra lateral.
+fn snow(c: &mut Ctx, side: i32, w: i32, h: i32, seed: usize) {
+    let mut v: u32 = 12345 + seed as u32 * 977;
+    let mut next = || {
+        v = v.wrapping_mul(1664525).wrapping_add(1013904223);
+        (v >> 8) as f32 / 16_777_216.0
+    };
+    let color = mix(c.p.muted, c.p.bg, 0.2);
+    for _ in 0..28 {
+        let x = side + (next() * (w - side) as f32) as i32;
+        let y = (next() * h as f32) as i32;
+        let r = 2.0 + next() * 2.5;
+        c.buf.circle(x as f32, y as f32, r, color, 0.55);
+    }
+}
