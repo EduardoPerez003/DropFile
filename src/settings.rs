@@ -254,6 +254,12 @@ const EN: &[(&str, &str)] = &[
     ("Pausar", "Pause"),
     ("Reanudar", "Resume"),
     ("Salir", "Exit"),
+    ("Salir de DropFile", "Quit DropFile"),
+    ("Cómo usar DropFile", "How to use DropFile"),
+    ("En pausa", "Paused"),
+    ("elementos", "items"),
+    ("Sí", "On"),
+    ("No", "Off"),
     // ventana de ajustes
     ("General", "General"),
     ("Apariencia", "Appearance"),

@@ -4,6 +4,7 @@
 
 mod actions;
 mod dropt;
+mod flyout;
 mod raster;
 mod settings;
 mod ui;
@@ -34,9 +35,6 @@ const WM_CANCEL: u32 = WM_APP + 4;
 const WM_BTNUP: u32 = WM_APP + 5;
 const WM_JOB: u32 = WM_APP + 6;
 
-const ID_SETTINGS: u32 = 1;
-const ID_PAUSE: u32 = 2;
-const ID_EXIT: u32 = 3;
 const TIMER_HIDE: usize = 1;
 const TIMER_DWELL: usize = 2;
 const RUN_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
@@ -481,34 +479,50 @@ pub(crate) fn set_autostart(on: bool) {
     }
 }
 
-unsafe fn tray_menu(hwnd: HWND) {
+/// Abre el menú de la bandeja (tarjeta propia).
+fn open_flyout() {
     let mut pt = POINT::default();
-    let _ = GetCursorPos(&mut pt);
-    let Ok(menu) = CreatePopupMenu() else { return };
-    let paused = PAUSED.load(Relaxed);
-    let settings_text = HSTRING::from(tr("Ajustes"));
-    let pause_text = HSTRING::from(if paused { tr("Reanudar") } else { tr("Pausar") });
-    let exit_text = HSTRING::from(tr("Salir"));
-    let _ = AppendMenuW(menu, MF_STRING, ID_SETTINGS as usize, &settings_text);
-    let _ = AppendMenuW(menu, MF_STRING, ID_PAUSE as usize, &pause_text);
-    let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
-    let _ = AppendMenuW(menu, MF_STRING, ID_EXIT as usize, &exit_text);
-    let _ = SetForegroundWindow(hwnd);
-    let cmd = TrackPopupMenu(menu, TPM_RIGHTBUTTON | TPM_BOTTOMALIGN | TPM_RETURNCMD, pt.x, pt.y, 0, hwnd, None).0 as u32;
-    let _ = PostMessageW(hwnd, WM_NULL, WPARAM(0), LPARAM(0));
-    let _ = DestroyMenu(menu);
-    match cmd {
-        ID_PAUSE => {
-            PAUSED.store(!paused, Relaxed);
-            if !paused && VISIBLE.load(Relaxed) {
+    unsafe {
+        let _ = GetCursorPos(&mut pt);
+    }
+    if let Some((icon, _)) = app(|a| (a.icon, ())) {
+        flyout::show(icon, PAUSED.load(Relaxed), pt);
+    }
+}
+
+/// Una opción del menú de la bandeja.
+pub(crate) fn flyout_cmd(c: flyout::Cmd) {
+    match c {
+        flyout::Cmd::Pause => {
+            let paused = !PAUSED.load(Relaxed);
+            PAUSED.store(paused, Relaxed);
+            if paused && VISIBLE.load(Relaxed) {
                 hide_wheel();
             }
         }
-        ID_SETTINGS => ui::open(),
-        ID_EXIT => {
-            let _ = DestroyWindow(hwnd);
-        }
-        _ => {}
+        flyout::Cmd::Settings => ui::open(),
+        flyout::Cmd::About => ui::open_page(4),
+        flyout::Cmd::Help => unsafe {
+            let key = if settings::get().wheel_key == 1 { "Ctrl" } else { "Shift" };
+            let (title, body) = if settings::is_es() {
+                (
+                    "Cómo usar DropFile",
+                    format!("1. Arrastra uno o varios archivos en el Explorador o el escritorio.\n2. Sin soltar, toca {key}: se abre la rueda.\n3. Suelta sobre la opción que quieras. El resultado aparece junto al original, que no se toca.\n\nToca {key} otra vez para cambiar entre Convertir, Herramientas y Acciones. Esc cancela. Mantén el cursor sobre una opción con ··· para ver más."),
+                )
+            } else {
+                (
+                    "How to use DropFile",
+                    format!("1. Drag one or more files in File Explorer or on the desktop.\n2. Without letting go, tap {key}: the wheel opens.\n3. Let go on the option you want. The result appears next to the original, which is never changed.\n\nTap {key} again to switch between Convert, Tools and Actions. Esc cancels. Rest on an option with ··· to see more."),
+                )
+            };
+            let (t, b) = (HSTRING::from(title), HSTRING::from(body));
+            MessageBoxW(None, &b, &t, MB_OK | MB_ICONINFORMATION);
+        },
+        flyout::Cmd::Exit => unsafe {
+            if let Some(main) = app(|a| a.main) {
+                let _ = DestroyWindow(main);
+            }
+        },
     }
 }
 
@@ -518,10 +532,8 @@ unsafe extern "system" fn main_proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) 
     match msg {
         WM_TRAY => {
             let ev = (l.0 as u32) & 0xFFFF;
-            if ev == WM_RBUTTONUP {
-                tray_menu(hwnd);
-            } else if ev == WM_LBUTTONUP {
-                ui::open();
+            if ev == WM_RBUTTONUP || ev == WM_LBUTTONUP {
+                open_flyout();
             }
             LRESULT(0)
         }

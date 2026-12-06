@@ -203,6 +203,19 @@ fn apply_title_bar(hwnd: HWND) {
     }
 }
 
+/// Abre los ajustes directamente en una página.
+pub fn open_page(page: usize) {
+    open();
+    with_ui(|u| {
+        u.page = page.min(PAGES.len() - 1);
+        u.scroll = 0;
+        if u.page == 3 {
+            load_edit(u);
+        }
+    });
+    refresh();
+}
+
 /// Vuelve a pintar (tras cambiar un ajuste desde fuera de la ventana).
 pub fn refresh() {
     if let Some(h) = with_ui(|u| u.hwnd) {
