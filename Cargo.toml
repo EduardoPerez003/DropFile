@@ -28,6 +28,7 @@ features = [
     "Storage",
     "Storage_Streams",
     "Win32_System_WinRT",
+    "Win32_System_Diagnostics_Debug",
     "Win32_Foundation",
     "Win32_Globalization",
     "Win32_Graphics_Dwm",

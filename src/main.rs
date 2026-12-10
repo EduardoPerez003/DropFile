@@ -210,6 +210,7 @@ fn show_wheel() {
 }
 
 fn show_wheel_at(pt: POINT) {
+    log("rueda: mostrar");
     unsafe {
         let theme = make_theme();
         let side = wheel::size(theme.k);
@@ -233,7 +234,9 @@ fn show_wheel_at(pt: POINT) {
         if let Some(wnd) = wnd {
             VISIBLE.store(true, Relaxed);
             let _ = ShowWindow(wnd, SW_SHOWNOACTIVATE);
+            log("rueda: ventana visible");
             redraw();
+            log("rueda: dibujada");
         }
     }
 }
@@ -251,6 +254,7 @@ pub(crate) fn preview_wheel() {
 }
 
 fn hide_wheel() {
+    log("rueda: ocultar");
     VISIBLE.store(false, Relaxed);
     if let Some((wnd, main)) = app(|a| {
         rebuild(a);
@@ -265,6 +269,7 @@ fn hide_wheel() {
 }
 
 pub fn on_enter(files: Vec<PathBuf>) {
+    log(&format!("arrastre entra: {} archivos", files.len()));
     if files.is_empty() {
         return;
     }
@@ -542,6 +547,7 @@ unsafe fn main_proc_inner(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT
             LRESULT(0)
         }
         WM_SHOW => {
+            log("tecla: abrir rueda");
             if !VISIBLE.load(Relaxed) && !PAUSED.load(Relaxed) && (!EXPLORER_ONLY.load(Relaxed) || foreground_is_explorer()) {
                 show_wheel();
             }
@@ -704,7 +710,19 @@ pub(crate) fn guard<R>(default: R, f: impl FnOnce() -> R) -> R {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).unwrap_or(default)
 }
 
+/// Si Windows mata el proceso (acceso a memoria inválido, etc.), anota el código antes de morir.
+unsafe extern "system" fn crash_filter(info: *const windows::Win32::System::Diagnostics::Debug::EXCEPTION_POINTERS) -> i32 {
+    if let Some(rec) = info.as_ref().and_then(|i| i.ExceptionRecord.as_ref()) {
+        log(&format!("CIERRE: excepcion {:#x} en {:p}", rec.ExceptionCode.0, rec.ExceptionAddress));
+    }
+    0
+}
+
 fn main() {
+    unsafe {
+        windows::Win32::System::Diagnostics::Debug::SetUnhandledExceptionFilter(Some(crash_filter));
+    }
+    log("--- inicio");
     std::panic::set_hook(Box::new(|i| log(&format!("fallo interno: {i}"))));
     unsafe {
         if let Err(e) = run() {
