@@ -41,25 +41,27 @@ fn read_files(data: Option<&IDataObject>) -> Vec<PathBuf> {
 #[allow(non_snake_case)]
 impl IDropTarget_Impl for DropTarget_Impl {
     fn DragEnter(&self, pdataobj: Option<&IDataObject>, _key: MODIFIERKEYS_FLAGS, pt: &POINTL, pdweffect: *mut DROPEFFECT) -> Result<()> {
-        crate::on_enter(read_files(pdataobj));
-        crate::on_over(pt.x, pt.y);
+        crate::guard((), || {
+            crate::on_enter(read_files(pdataobj));
+            crate::on_over(pt.x, pt.y);
+        });
         unsafe { *pdweffect = DROPEFFECT_COPY };
         Ok(())
     }
 
     fn DragOver(&self, _key: MODIFIERKEYS_FLAGS, pt: &POINTL, pdweffect: *mut DROPEFFECT) -> Result<()> {
-        crate::on_over(pt.x, pt.y);
+        crate::guard((), || crate::on_over(pt.x, pt.y));
         unsafe { *pdweffect = DROPEFFECT_COPY };
         Ok(())
     }
 
     fn DragLeave(&self) -> Result<()> {
-        crate::on_leave();
+        crate::guard((), crate::on_leave);
         Ok(())
     }
 
     fn Drop(&self, pdataobj: Option<&IDataObject>, _key: MODIFIERKEYS_FLAGS, pt: &POINTL, pdweffect: *mut DROPEFFECT) -> Result<()> {
-        crate::on_drop(read_files(pdataobj), pt.x, pt.y);
+        crate::guard((), || crate::on_drop(read_files(pdataobj), pt.x, pt.y));
         unsafe { *pdweffect = DROPEFFECT_COPY };
         Ok(())
     }

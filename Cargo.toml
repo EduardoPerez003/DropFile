@@ -54,7 +54,7 @@ features = [
 opt-level = "s"
 lto = true
 codegen-units = 1
-panic = "abort"
+panic = "unwind"
 strip = true
 
 [build-dependencies]

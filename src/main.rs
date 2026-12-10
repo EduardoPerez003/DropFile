@@ -529,6 +529,10 @@ pub(crate) fn flyout_cmd(c: flyout::Cmd) {
 // ------------------------------------------------------------------ ventanas
 
 unsafe extern "system" fn main_proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+    guard(LRESULT(0), || main_proc_inner(hwnd, msg, w, l))
+}
+
+unsafe fn main_proc_inner(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     match msg {
         WM_TRAY => {
             let ev = (l.0 as u32) & 0xFFFF;
@@ -601,6 +605,10 @@ unsafe extern "system" fn main_proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) 
 }
 
 unsafe extern "system" fn wheel_proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+    guard(LRESULT(0), || wheel_proc_inner(hwnd, msg, w, l))
+}
+
+unsafe fn wheel_proc_inner(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     match msg {
         WM_MOUSEACTIVATE => LRESULT(MA_NOACTIVATE as isize),
         _ => DefWindowProcW(hwnd, msg, w, l),
@@ -616,6 +624,11 @@ fn post(msg: u32) {
 }
 
 unsafe extern "system" fn mouse_hook(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
+    guard((), || mouse_hook_inner(code, w, l));
+    CallNextHookEx(None, code, w, l)
+}
+
+unsafe fn mouse_hook_inner(code: i32, w: WPARAM, l: LPARAM) {
     if code >= 0 {
         let ms = &*(l.0 as *const MSLLHOOKSTRUCT);
         match w.0 as u32 {
@@ -643,10 +656,14 @@ unsafe extern "system" fn mouse_hook(code: i32, w: WPARAM, l: LPARAM) -> LRESULT
             _ => {}
         }
     }
-    CallNextHookEx(None, code, w, l)
 }
 
 unsafe extern "system" fn key_hook(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
+    guard((), || key_hook_inner(code, w, l));
+    CallNextHookEx(None, code, w, l)
+}
+
+unsafe fn key_hook_inner(code: i32, w: WPARAM, l: LPARAM) {
     if code >= 0 {
         let k = &*(l.0 as *const KBDLLHOOKSTRUCT);
         let msg = w.0 as u32;
@@ -670,14 +687,29 @@ unsafe extern "system" fn key_hook(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
             _ => {}
         }
     }
-    CallNextHookEx(None, code, w, l)
 }
 
 // ------------------------------------------------------------------ arranque
 
+/// Anota en %TEMP%\DropFile-log.txt lo que salga mal, para poder arreglarlo.
+pub(crate) fn log(msg: &str) {
+    use std::io::Write;
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(std::env::temp_dir().join("DropFile-log.txt")) {
+        let _ = writeln!(f, "{msg}");
+    }
+}
+
+/// Un fallo interno se anota y se ignora; la app sigue viva.
+pub(crate) fn guard<R>(default: R, f: impl FnOnce() -> R) -> R {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).unwrap_or(default)
+}
+
 fn main() {
+    std::panic::set_hook(Box::new(|i| log(&format!("fallo interno: {i}"))));
     unsafe {
-        let _ = run();
+        if let Err(e) = run() {
+            log(&format!("no se pudo iniciar: {e}"));
+        }
     }
 }
 
