@@ -507,6 +507,9 @@ impl<'a> Ctx<'a> {
     }
 
     fn text(&self, s: &str, r: RECT, font: usize, color: Rgb, flags: DRAW_TEXT_FORMAT) {
+        if s.is_empty() {
+            return;
+        }
         unsafe {
             let old = SelectObject(self.dc, self.fonts[font]);
             SetBkMode(self.dc, TRANSPARENT);
@@ -520,6 +523,9 @@ impl<'a> Ctx<'a> {
 
     /// (ancho, alto) del texto; con `max_w` > 0 se parte en líneas.
     fn measure(&self, s: &str, font: usize, max_w: i32) -> (i32, i32) {
+        if s.is_empty() {
+            return (0, 0);
+        }
         unsafe {
             let old = SelectObject(self.dc, self.fonts[font]);
             let mut wide: Vec<u16> = s.encode_utf16().collect();

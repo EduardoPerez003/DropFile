@@ -117,7 +117,7 @@ struct Txt {
 }
 
 unsafe fn draw_pass(dc: HDC, fonts: &[HFONT], items: &[Txt], half_w: i32, half_h: i32) {
-    for t in items {
+    for t in items.iter().filter(|t| !t.text.is_empty()) {
         let old = SelectObject(dc, fonts[t.font]);
         let mut wide: Vec<u16> = t.text.encode_utf16().collect();
         let mut rect = RECT { left: t.cx as i32 - half_w, top: t.cy as i32 - half_h, right: t.cx as i32 + half_w, bottom: t.cy as i32 + half_h };

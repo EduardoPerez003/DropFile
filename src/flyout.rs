@@ -241,6 +241,9 @@ unsafe fn paint(hwnd: HWND) {
 }
 
 unsafe fn text(dc: HDC, fonts: &[HFONT], font: usize, s: &str, r: RECT, color: Rgb, flags: DRAW_TEXT_FORMAT) {
+    if s.is_empty() {
+        return;
+    }
     let old = SelectObject(dc, fonts[font]);
     SetBkMode(dc, TRANSPARENT);
     SetTextColor(dc, colorref(color));
