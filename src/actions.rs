@@ -132,6 +132,7 @@ pub static ACTIONS: &[Action] = &[
     act!("Mono / Estéreo", Mode::Tools, AUD, audio_channels, "1", &[("Mono", "1"), ("Estéreo", "2")]),
     // --- Documentos ---
     act!("PDF", Mode::Convert, DOC, doc_to_pdf, ""),
+    act!("DOCX", Mode::Convert, PDF, pdf_to_docx, ""),
     // --- Comprimidos ---
     act!("ZIP", Mode::Convert, ARC, repack, "zip"),
     act!("TAR", Mode::Convert, ARC, repack, "tar"),
@@ -996,6 +997,10 @@ fn video_to_gif(files: &[PathBuf], _: &str) -> R {
     })
 }
 
+fn pdf_to_docx(files: &[PathBuf], _: &str) -> R {
+    each_media(files, &[Kind::Pdf], None, "docx", |i, o| winmedia::pdf_to_docx(i, o))
+}
+
 fn doc_to_pdf(files: &[PathBuf], _: &str) -> R {
     each_media(files, &[Kind::Doc], None, "pdf", |i, o| winmedia::doc_to_pdf(i, o))
 }
@@ -1014,6 +1019,7 @@ mod winmedia {
     pub fn transcode(_: &Path, _: &Path, _: &str, _: u32, _: u16, _: u32) -> Result<(), String> { Err(NO.into()) }
     pub fn video_frames(_: &Path, _: u32, _: u32, _: u32, _: &mut dyn FnMut(u32, u32, Vec<u8>) -> Result<(), String>) -> Result<(), String> { Err(NO.into()) }
     pub fn doc_to_pdf(_: &Path, _: &Path) -> Result<(), String> { Err(NO.into()) }
+    pub fn pdf_to_docx(_: &Path, _: &Path) -> Result<(), String> { Err(NO.into()) }
 }
 
 /// Las funciones premium (PDF, vídeo, audio, documentos, conversión de comprimidos y herramientas de imagen) piden licencia.

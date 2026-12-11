@@ -174,6 +174,21 @@ fn run_hidden(cmd: &mut std::process::Command) -> Result<std::process::ExitStatu
     cmd.creation_flags(0x0800_0000).status().map_err(e)
 }
 
+/// PDF a Word: Word lo convierte conservando el diseño; si no hay Word, queda solo el texto.
+pub fn pdf_to_docx(src: &Path, dst: &Path) -> Result<(), String> {
+    let script = "$a=New-Object -ComObject Word.Application; $a.Visible=$false; $a.DisplayAlerts=0; try{ $d=$a.Documents.Open($env:DF_IN,$false,$true); $d.SaveAs2($env:DF_OUT,16); $d.Close(0) } finally { $a.Quit() }";
+    let mut cmd = std::process::Command::new("powershell");
+    cmd.args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script])
+        .env("DF_IN", src)
+        .env("DF_OUT", dst)
+        .stdin(std::process::Stdio::null())
+        .creation_flags(0x08000000);
+    if matches!(cmd.output(), Ok(o) if o.status.success()) && dst.exists() {
+        return Ok(());
+    }
+    crate::docxpdf::pdf_to_docx(src, dst)
+}
+
 /// Word, Excel o PowerPoint a PDF con Office; si no hay Office, con LibreOffice.
 pub fn doc_to_pdf(src: &Path, dst: &Path) -> Result<(), String> {
     let ext = src.extension().map(|x| x.to_string_lossy().to_lowercase()).unwrap_or_default();

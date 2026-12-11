@@ -94,7 +94,7 @@ pub fn make_pdf(paragraphs: &[String]) -> Vec<u8> {
                 }
                 s.push(b);
             }
-            s.extend_from_slice(b") '\n");
+            s.extend_from_slice(b") Tj T*\n");
         }
         s.extend_from_slice(b"ET");
         let mut o = format!("<< /Length {} >>\nstream\n", s.len()).into_bytes();
@@ -122,4 +122,42 @@ pub fn make_pdf(paragraphs: &[String]) -> Vec<u8> {
 pub fn docx_to_pdf(src: &Path, dst: &Path) -> Result<(), String> {
     let text = docx_text(src)?;
     std::fs::write(dst, make_pdf(&text)).map_err(|e| e.to_string())
+}
+
+fn esc(t: &str) -> String {
+    t.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
+}
+
+pub fn make_docx(paragraphs: &[String], dst: &Path) -> Result<(), String> {
+    use std::io::Write;
+    let e = |x: zip::result::ZipError| x.to_string();
+    let f = std::fs::File::create(dst).map_err(|x| x.to_string())?;
+    let mut z = zip::ZipWriter::new(f);
+    let o = zip::write::SimpleFileOptions::default();
+    let body: String = paragraphs.iter().map(|p| format!("<w:p><w:r><w:t xml:space=\"preserve\">{}</w:t></w:r></w:p>", esc(p))).collect();
+    let files = [
+        ("[Content_Types].xml", "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/></Types>".to_string()),
+        ("_rels/.rels", "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"word/document.xml\"/></Relationships>".to_string()),
+        ("word/document.xml", format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body>{body}</w:body></w:document>")),
+    ];
+    for (name, data) in files {
+        z.start_file(name, o).map_err(e)?;
+        z.write_all(data.as_bytes()).map_err(|x| x.to_string())?;
+    }
+    z.finish().map_err(e)?;
+    Ok(())
+}
+
+/// shortcut: solo el texto del PDF (sin diseño ni imágenes); Word lo hace mejor si está instalado.
+pub fn pdf_to_docx(src: &Path, dst: &Path) -> Result<(), String> {
+    let doc = lopdf::Document::load(src).map_err(|x| x.to_string())?;
+    let mut paras = vec![];
+    for (no, _) in doc.get_pages() {
+        let t = doc.extract_text(&[no]).unwrap_or_default();
+        paras.extend(t.lines().map(|l| l.trim_end().to_string()));
+    }
+    if paras.iter().all(|p| p.trim().is_empty()) {
+        return Err("El PDF no tiene texto seleccionable (¿es un escaneo?)".into());
+    }
+    make_docx(&paras, dst)
 }
