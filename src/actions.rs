@@ -1016,11 +1016,17 @@ mod winmedia {
     pub fn doc_to_pdf(_: &Path, _: &Path) -> Result<(), String> { Err(NO.into()) }
 }
 
-/// Las funciones premium (PDF, vídeo, audio, documentos, conversión de comprimidos) piden licencia.
+/// Las funciones premium (PDF, vídeo, audio, documentos, conversión de comprimidos y herramientas de imagen) piden licencia.
 pub fn is_premium(a: &Action) -> bool {
     a.kinds.iter().any(|k| matches!(k, Kind::Pdf | Kind::Video | Kind::Audio | Kind::Doc))
         || (a.mode == Mode::Convert && a.kinds.contains(&Kind::Archive))
+        || (a.mode == Mode::Tools && a.kinds.contains(&Kind::Image))
         || matches!(a.label, "PDF" | "Unir en PDF")
+}
+
+/// Lo gratuito que cuenta para el límite diario.
+pub fn is_limited(a: &Action) -> bool {
+    a.mode == Mode::Convert
 }
 
 // ------------------------------------------------------------------ acciones generales

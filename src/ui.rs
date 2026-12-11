@@ -55,6 +55,7 @@ enum Cmd {
     Unlicense,
     CopyCode,
     Buy,
+    Open(usize),
 }
 
 struct Pal {
@@ -99,6 +100,9 @@ pub struct Ui {
     autostart: bool,
     content_h: i32,
     wheel_geo: (f32, f32, f32, f32), // cx, cy, r_in, r_out del dibujo de la rueda de ajustes
+    /// Campo de texto de la clave de licencia y dónde está ahora mismo
+    key_edit: HWND,
+    key_rect: Option<RECT>,
 }
 
 thread_local! {
@@ -156,7 +160,7 @@ pub fn open() {
             WINDOW_EX_STYLE(0),
             w!("DropFileSettings"),
             &title,
-            WS_OVERLAPPEDWINDOW,
+            WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
             (980.0 * k) as i32,
@@ -173,6 +177,7 @@ pub fn open() {
             CreateFontW(-((h as f32 * k) as i32), 0, 0, 0, wt, 0, 0, 0, DEFAULT_CHARSET.0 as u32, OUT_DEFAULT_PRECIS.0 as u32, CLIP_DEFAULT_PRECIS.0 as u32, CLEARTYPE_QUALITY.0 as u32, 0, face)
         };
         let fonts = vec![mk(15, 600), mk(13, 400), mk(26, 600), mk(14, 600), mk(15, 500), mk(11, 600)];
+        let face_font = fonts[1];
         let mut ui = Ui {
             hwnd,
             page: 0,
@@ -191,12 +196,50 @@ pub fn open() {
             autostart: crate::autostart_enabled(),
             content_h: 0,
             wheel_geo: (0.0, 0.0, 0.0, 0.0),
+            key_edit: key_edit(hwnd, hinst, face_font),
+            key_rect: None,
         };
         load_edit(&mut ui);
         UI.with(|u| *u.borrow_mut() = Some(ui));
         apply_title_bar(hwnd);
         let _ = ShowWindow(hwnd, SW_SHOW);
         let _ = SetForegroundWindow(hwnd);
+    }
+}
+
+const LINKS: [&str; 2] = ["https://github.com/EduardoPerez003", "https://es.linkedin.com/in/eduardo-perez-carrillo-727487395"];
+
+/// Campo de texto de Windows para pegar la clave; empieza oculto.
+unsafe fn key_edit(parent: HWND, hinst: HINSTANCE, font: HFONT) -> HWND {
+    let e = CreateWindowExW(WINDOW_EX_STYLE(0), w!("EDIT"), w!(""), WS_CHILD | WS_TABSTOP | WINDOW_STYLE(0x80), 0, 0, 10, 10, parent, None, hinst, None).unwrap_or_default();
+    SendMessageW(e, WM_SETFONT, WPARAM(font.0 as usize), LPARAM(1));
+    e
+}
+
+fn edit_text(e: HWND) -> String {
+    let mut buf = [0u16; 2048];
+    let n = unsafe { GetWindowTextW(e, &mut buf) };
+    String::from_utf16_lossy(&buf[..n.max(0) as usize])
+}
+
+/// Coloca (o esconde) el campo de la clave sobre el recuadro que dibujó la página.
+fn place_key_edit(u: &mut Ui, r: Option<RECT>) {
+    if u.key_rect.map(|a| (a.left, a.top, a.right, a.bottom)) == r.map(|a| (a.left, a.top, a.right, a.bottom)) {
+        return;
+    }
+    u.key_rect = r;
+    unsafe {
+        match r {
+            Some(r) => {
+                let eh = (20.0 * u.k) as i32;
+                let pad = (12.0 * u.k) as i32;
+                let _ = MoveWindow(u.key_edit, r.left + pad, r.top + (r.bottom - r.top - eh) / 2, r.right - r.left - 2 * pad, eh, true);
+                let _ = ShowWindow(u.key_edit, SW_SHOWNA);
+            }
+            None => {
+                let _ = ShowWindow(u.key_edit, SW_HIDE);
+            }
+        }
     }
 }
 
@@ -239,6 +282,15 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LR
             LRESULT(0)
         }
         WM_ERASEBKGND => LRESULT(1),
+        WM_CTLCOLOREDIT => {
+            // el campo de la clave con los colores de la tarjeta
+            let p = palette(settings::is_dark(), &settings::get());
+            let hdc = HDC(w.0 as _);
+            SetTextColor(hdc, colorref(p.text));
+            SetBkColor(hdc, colorref(p.card));
+            SetDCBrushColor(hdc, colorref(p.card));
+            LRESULT(GetStockObject(DC_BRUSH).0 as isize)
+        }
         WM_SIZE => {
             let _ = InvalidateRect(hwnd, None, false);
             LRESULT(0)
@@ -412,7 +464,16 @@ fn click(c: Cmd) {
                 apply = true;
             }
         }
-        Cmd::Activate => crate::license::activate_from_clipboard(),
+        Cmd::Activate => {
+            let typed = edit_text(u.key_edit);
+            crate::license::activate(&typed);
+            if crate::license::is_active() {
+                unsafe {
+                    let _ = SetWindowTextW(u.key_edit, w!(""));
+                }
+            }
+        }
+        Cmd::Open(i) => crate::license::open_url(LINKS[i.min(1)]),
         Cmd::Unlicense => crate::license::remove(),
         Cmd::CopyCode => crate::license::copy_code(),
         Cmd::Buy => crate::license::buy(),
@@ -478,15 +539,17 @@ unsafe fn paint(hwnd: HWND) {
             let st = settings::get();
             let dark = settings::is_dark();
             let pixels = std::slice::from_raw_parts_mut(px, (w * h) as usize);
-            let mut ctx = Ctx { buf: Buf { px: pixels, w, h }, dc: mem, p: palette(dark, &st), k: snap.k, fonts: &fonts, hits: vec![], mouse: snap.mouse, dark };
+            let mut ctx = Ctx { buf: Buf { px: pixels, w, h }, dc: mem, p: palette(dark, &st), k: snap.k, fonts: &fonts, hits: vec![], mouse: snap.mouse, dark, key_rect: None };
             let (content_h, geo) = render(&mut ctx, &snap, &st);
             let hits = std::mem::take(&mut ctx.hits);
+            let key_rect = ctx.key_rect;
             let _ = BitBlt(hdc, 0, 0, w, h, mem, 0, 0, SRCCOPY);
             with_ui(|u| {
                 u.hits = hits;
                 u.content_h = content_h;
                 u.wheel_geo = geo;
                 u.hover = u.hits.iter().position(|(r, _)| inside(r, u.mouse));
+                place_key_edit(u, key_rect);
             });
             SelectObject(mem, old);
             let _ = DeleteObject(bmp);
@@ -505,6 +568,8 @@ struct Ctx<'a> {
     hits: Vec<(RECT, Cmd)>,
     mouse: (i32, i32),
     dark: bool,
+    /// Dónde va el campo de la clave en esta página (None = oculto)
+    key_rect: Option<RECT>,
 }
 
 const ALIGN_L: DRAW_TEXT_FORMAT = DRAW_TEXT_FORMAT(DT_LEFT.0 | DT_NOPREFIX.0);
@@ -649,6 +714,23 @@ impl<'a> Ctx<'a> {
         }
         w
     }
+}
+
+/// Botón con el icono de una red social (0 = GitHub, 1 = LinkedIn).
+fn social(c: &mut Ctx, x: i32, y: i32, w: i32, which: usize, label: &str) {
+    let r = rect(x, y, w, c.px(44.0));
+    let hot = c.hot(&r);
+    c.buf.rrect(x as f32, y as f32, w as f32, c.px(44.0) as f32, c.px(8.0) as f32, if hot { c.p.sel } else { c.p.card }, 1.0);
+    c.buf.rrect_border(x as f32, y as f32, w as f32, c.px(44.0) as f32, c.px(8.0) as f32, 1.0, c.p.border, 1.0);
+    let size = c.px(22.0) as u32;
+    let (ix, iy) = (x + c.px(22.0), y + (c.px(44.0) - size as i32) / 2);
+    for (n, a) in crate::icons::cached(which, size).iter().enumerate() {
+        if *a > 0 {
+            c.buf.blend(ix + (n as u32 % size) as i32, iy + (n as u32 / size) as i32, c.p.text, *a as f32 / 255.0);
+        }
+    }
+    c.text(label, rect(ix + size as i32 + c.px(12.0), y, w, c.px(44.0)), 3, c.p.text, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    c.add_hit(r, Cmd::Open(which));
 }
 
 fn toggle_row(c: &mut Ctx, x: i32, y: &mut i32, w: i32, title: &str, desc: &str, on: bool, b: B) {
@@ -854,9 +936,11 @@ fn render(c: &mut Ctx, s: &Snap, st: &Settings) -> (i32, (f32, f32, f32, f32)) {
             y += c.px(24.0);
             c.buf.rrect(x0 as f32, y as f32, cw as f32, fh as f32, c.px(8.0) as f32, c.p.card, 1.0);
             c.buf.rrect_border(x0 as f32, y as f32, cw as f32, fh as f32, c.px(8.0) as f32, 1.0, c.p.border, 1.0);
-            let key = lic::key_preview();
-            let (shown, col) = if key.is_empty() { (tr("Copia tu clave y pulsa Activar").to_string(), c.p.muted) } else { (key, c.p.text) };
-            c.text(&shown, rect(x0 + c.px(14.0), y, cw - c.px(28.0), fh), 0, col, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+            if lic::is_active() {
+                c.text(&lic::key_preview(), rect(x0 + c.px(14.0), y, cw - c.px(28.0), fh), 0, c.p.text, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+            } else {
+                c.key_rect = Some(rect(x0, y, cw, fh));
+            }
             y += fh + c.px(14.0);
             let w1 = c.button(x0, y, &tr("Activar"), true, true, Cmd::Activate);
             if lic::is_active() {
@@ -914,7 +998,10 @@ fn render(c: &mut Ctx, s: &Snap, st: &Settings) -> (i32, (f32, f32, f32, f32)) {
                 ly += lh + c.px(8.0);
             }
             y += c.px(200.0);
-
+            let bw = c.px(150.0);
+            social(c, x0 + cw - 2 * bw - c.px(10.0), y, bw, 0, "GitHub");
+            social(c, x0 + cw - bw, y, bw, 1, "LinkedIn");
+            y += c.px(60.0);
         }
     }
 

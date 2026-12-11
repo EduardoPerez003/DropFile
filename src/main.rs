@@ -5,6 +5,7 @@
 mod actions;
 mod dropt;
 mod flyout;
+mod icons;
 mod license;
 mod licensecore;
 mod raster;
@@ -187,7 +188,14 @@ fn redraw() {
             (None, None) => (mode_name, a.info.0.clone(), a.info.1.clone()),
         };
         let locked = hovered.as_ref().is_some_and(|s| actions::is_premium(s.action)) && !license::premium();
-        let small = if locked { tr("Función premium: requiere licencia").to_string() } else { small };
+        let spent = hovered.as_ref().is_some_and(|s| actions::is_limited(s.action)) && license::remaining() == 0;
+        let small = if locked {
+            tr("Función premium: requiere licencia").to_string()
+        } else if spent {
+            tr("Límite diario alcanzado").to_string()
+        } else {
+            small
+        };
         (a.wheel, a.origin, wheel::View { labels, hover: a.hover, caps, big, small, mode_idx, theme: a.theme })
     });
     if let Some((wnd, origin, view)) = snap {
@@ -383,6 +391,18 @@ pub fn on_drop(files: Vec<PathBuf>, x: i32, y: i32) {
         };
         balloon(main, t, b);
         return;
+    }
+    if actions::is_limited(slot.action) && license::remaining() == 0 {
+        let (t, b) = if settings::is_es() {
+            ("Límite diario alcanzado", format!("Las ediciones gratuitas hacen {} conversiones al día. Activa una licencia en Ajustes → Licencia.", license::DAILY_LIMIT))
+        } else {
+            ("Daily limit reached", format!("The free edition does {} conversions a day. Activate a license in Settings → License.", license::DAILY_LIMIT))
+        };
+        balloon(main, t, &b);
+        return;
+    }
+    if actions::is_limited(slot.action) && !license::premium() {
+        license::consume();
     }
     let main = h2i(main);
     std::thread::spawn(move || {

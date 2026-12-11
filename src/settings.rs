@@ -26,6 +26,9 @@ pub struct Settings {
     pub start_mode: u8,
     /// Clave de licencia activada (vacía = ninguna)
     pub license: String,
+    /// Conversiones gratuitas de hoy: día (desde 1970) y cuántas se han hecho
+    pub used_day: u32,
+    pub used_count: u32,
     /// "categoria.modo" -> ["PNG", "!JPG", ...] (con ! = oculta)
     pub layout: HashMap<String, Vec<String>>,
 }
@@ -46,6 +49,8 @@ impl Default for Settings {
             wheel_key: 0,
             start_mode: 0,
             license: String::new(),
+            used_day: 0,
+            used_count: 0,
             layout: HashMap::new(),
         }
     }
@@ -81,6 +86,8 @@ fn parse(text: &str) -> Settings {
             "wheel_key" => s.wheel_key = n().min(1),
             "start_mode" => s.start_mode = n().min(2),
             "license" => s.license = v.to_string(),
+            "used_day" => s.used_day = v.parse().unwrap_or(0),
+            "used_count" => s.used_count = v.parse().unwrap_or(0),
             _ => {
                 if let Some(name) = k.strip_prefix("layout.") {
                     s.layout.insert(name.to_string(), v.split(',').filter(|x| !x.is_empty()).map(|x| x.to_string()).collect());
@@ -97,7 +104,7 @@ fn serialize(s: &Settings) -> String {
         "explorer_only={}\nsteady={}\nnotify={}\nreveal={}\nundo={}\nlang={}\ntheme={}\naccent={}\nchristmas={}\nsize={}\nwheel_key={}\nstart_mode={}\n",
         b(s.explorer_only), b(s.steady), b(s.notify), b(s.reveal), b(s.undo), s.lang, s.theme, b(s.accent), b(s.christmas), s.size, s.wheel_key, s.start_mode
     );
-    out.push_str(&format!("license={}\n", s.license));
+    out.push_str(&format!("license={}\nused_day={}\nused_count={}\n", s.license, s.used_day, s.used_count));
     let mut keys: Vec<_> = s.layout.keys().collect();
     keys.sort();
     for k in keys {
@@ -214,11 +221,12 @@ const EN: &[(&str, &str)] = &[
     ("Quitar licencia", "Remove license"),
     ("Copiar código", "Copy code"),
     ("Código de este equipo", "This computer's code"),
-    ("Clave de licencia", "License key"),
+    ("Clave de licencia (pégala aquí)", "License key (paste it here)"),
     ("Copia tu clave y pulsa Activar", "Copy your key and press Activate"),
     ("ADQUIRIR LICENCIA", "GET A LICENSE"),
     ("Cómo conseguir una licencia:", "How to get a license:"),
     ("Función premium: requiere licencia", "Premium feature: license required"),
+    ("Límite diario alcanzado", "Daily limit reached"),
     ("Unir", "Merge"),
     ("Dividir", "Split"),
     ("Archivar", "Archive"),

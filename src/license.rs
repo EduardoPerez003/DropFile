@@ -9,6 +9,7 @@ use crate::licensecore as core;
 use crate::settings;
 
 pub const CONTACT: &str = "epcz.2008@gmail.com";
+pub const DAILY_LIMIT: u32 = 5;
 
 static PREMIUM: AtomicBool = AtomicBool::new(false);
 static MSG: Mutex<String> = Mutex::new(String::new());
@@ -67,7 +68,13 @@ pub fn status() -> (String, String) {
         }
         None => (
             t("Edición gratuita", "Free edition"),
-            t("Las funciones premium (PDF, vídeo, audio, documentos y conversión de comprimidos) necesitan licencia.", "Premium features (PDF, video, audio, documents and archive conversion) need a license."),
+            {
+                let n = remaining();
+                t(
+                    &format!("Hoy te quedan {n} de {DAILY_LIMIT} conversiones gratuitas. PDF, vídeo, audio, documentos y herramientas de imagen necesitan licencia."),
+                    &format!("{n} of {DAILY_LIMIT} free conversions left today. PDF, video, audio, documents and image tools need a license."),
+                )
+            },
         ),
     }
 }
@@ -92,8 +99,29 @@ fn set_message(m: String) {
     }
 }
 
-pub fn activate_from_clipboard() {
-    let text = crate::actions::sys::get_clipboard().unwrap_or_default();
+/// Conversiones gratuitas que quedan hoy (sin límite con licencia).
+/// shortcut: el contador vive en settings.ini y se reinicia a medianoche UTC; borrar el archivo lo reinicia.
+pub fn remaining() -> u32 {
+    if premium() {
+        return u32::MAX;
+    }
+    let s = settings::get();
+    if s.used_day == core::today() { DAILY_LIMIT.saturating_sub(s.used_count) } else { DAILY_LIMIT }
+}
+
+pub fn consume() {
+    settings::update(|s| {
+        if s.used_day != core::today() {
+            s.used_day = core::today();
+            s.used_count = 0;
+        }
+        s.used_count += 1;
+    });
+}
+
+/// Activa la clave escrita en el campo; si está vacío, la que haya en el portapapeles.
+pub fn activate(typed: &str) {
+    let text = if typed.trim().is_empty() { crate::actions::sys::get_clipboard().unwrap_or_default() } else { typed.to_string() };
     if text.trim().is_empty() {
         set_message(t("El portapapeles está vacío: copia primero tu clave.", "The clipboard is empty: copy your key first."));
     } else {
@@ -121,6 +149,9 @@ pub fn copy_code() {
 
 /// Abre el correo al creador con el código de equipo ya escrito.
 pub fn buy() {
-    let url = format!("mailto:{CONTACT}?subject=Licencia%20DropFile&body=Mi%20c%C3%B3digo%20de%20equipo%20es%20{}", machine_code());
-    let _ = std::process::Command::new("cmd").args(["/c", "start", "", &url]).creation_flags(0x0800_0000).spawn();
+    open_url(&format!("mailto:{CONTACT}?subject=Licencia%20DropFile&body=Mi%20c%C3%B3digo%20de%20equipo%20es%20{}", machine_code()));
+}
+
+pub fn open_url(url: &str) {
+    let _ = std::process::Command::new("cmd").args(["/c", "start", "", url]).creation_flags(0x0800_0000).spawn();
 }
