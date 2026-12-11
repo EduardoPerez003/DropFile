@@ -36,14 +36,12 @@ const WM_CYCLE: u32 = WM_APP + 3;
 const WM_CANCEL: u32 = WM_APP + 4;
 const WM_BTNUP: u32 = WM_APP + 5;
 const WM_JOB: u32 = WM_APP + 6;
-const WM_LOCKED: u32 = WM_APP + 7;
 
 const TIMER_HIDE: usize = 1;
 const TIMER_DWELL: usize = 2;
 const RUN_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
 
 // Estado que leen los hooks (deben ser rapidísimos, por eso son atómicos).
-static NAGGED: AtomicBool = AtomicBool::new(false);
 static LDOWN: AtomicBool = AtomicBool::new(false);
 static MOVED: AtomicBool = AtomicBool::new(false);
 static SHIFT_DOWN: AtomicBool = AtomicBool::new(false);
@@ -188,6 +186,8 @@ fn redraw() {
             (None, Some(p)) => (mode_name, tr_dyn(p.label), tr("Centro: volver").to_string()),
             (None, None) => (mode_name, a.info.0.clone(), a.info.1.clone()),
         };
+        let locked = hovered.as_ref().is_some_and(|s| actions::is_premium(s.action)) && !license::premium();
+        let small = if locked { tr("Función premium: requiere licencia").to_string() } else { small };
         (a.wheel, a.origin, wheel::View { labels, hover: a.hover, caps, big, small, mode_idx, theme: a.theme })
     });
     if let Some((wnd, origin, view)) = snap {
@@ -375,6 +375,15 @@ pub fn on_drop(files: Vec<PathBuf>, x: i32, y: i32) {
     .flatten();
     hide_wheel();
     let Some((slot, files, main)) = job else { return };
+    if actions::is_premium(slot.action) && !license::premium() {
+        let (t, b) = if settings::is_es() {
+            ("Función premium", "Activa una licencia en Ajustes → Licencia para usarla.")
+        } else {
+            ("Premium feature", "Activate a license in Settings → License to use it.")
+        };
+        balloon(main, t, b);
+        return;
+    }
     let main = h2i(main);
     std::thread::spawn(move || {
         let result = (slot.action.run)(&files, slot.arg);
@@ -514,7 +523,7 @@ pub(crate) fn flyout_cmd(c: flyout::Cmd) {
             }
         }
         flyout::Cmd::Settings => ui::open(),
-        flyout::Cmd::About => ui::open_page(4),
+        flyout::Cmd::About => ui::open_page(5),
         flyout::Cmd::Help => unsafe {
             let key = if settings::get().wheel_key == 1 { "Ctrl" } else { "Shift" };
             let (title, body) = if settings::is_es() {
@@ -599,15 +608,6 @@ unsafe fn main_proc_inner(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT
                     hide_wheel();
                 }
             }
-            LRESULT(0)
-        }
-        WM_LOCKED => {
-            let (t, b) = if settings::is_es() {
-                ("Prueba terminada", "Activa tu licencia en Ajustes → Acerca de para seguir usando DropFile.")
-            } else {
-                ("Trial ended", "Activate your license in Settings → About to keep using DropFile.")
-            };
-            balloon(hwnd, t, b);
             LRESULT(0)
         }
         WM_JOB => {
@@ -699,11 +699,7 @@ unsafe fn key_hook_inner(code: i32, w: WPARAM, l: LPARAM) {
                         if VISIBLE.load(Relaxed) {
                             post(WM_CYCLE);
                         } else if LDOWN.load(Relaxed) && MOVED.load(Relaxed) {
-                            if license::allowed() {
-                                post(WM_SHOW);
-                            } else if !NAGGED.swap(true, Relaxed) {
-                                post(WM_LOCKED);
-                            }
+                            post(WM_SHOW);
                         }
                     }
                 } else if up {

@@ -15,7 +15,7 @@ use crate::actions::{self, Mode, CATS};
 use crate::raster::*;
 use crate::settings::{self, tr, tr_dyn, Settings};
 
-const PAGES: [&str; 5] = ["General", "Apariencia", "Atajos", "Rueda", "Acerca de"];
+const PAGES: [&str; 6] = ["General", "Apariencia", "Atajos", "Rueda", "Licencia", "Acerca de"];
 const MODES: [Mode; 3] = Mode::ALL;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -53,6 +53,8 @@ enum Cmd {
     Reset,
     Activate,
     Unlicense,
+    CopyCode,
+    Buy,
 }
 
 struct Pal {
@@ -412,6 +414,8 @@ fn click(c: Cmd) {
         }
         Cmd::Activate => crate::license::activate_from_clipboard(),
         Cmd::Unlicense => crate::license::remove(),
+        Cmd::CopyCode => crate::license::copy_code(),
+        Cmd::Buy => crate::license::buy(),
         Cmd::UndoEdit => load_edit(u),
         Cmd::Reset => {
             let key = actions::layout_key(u.cat, MODES[u.wmode]);
@@ -823,6 +827,76 @@ fn render(c: &mut Ctx, s: &Snap, st: &Settings) -> (i32, (f32, f32, f32, f32)) {
             c.button(right - save_w - c.px(10.0) - undo_w, y, &tr("Deshacer cambios"), false, s.dirty, Cmd::UndoEdit);
             y += c.px(48.0);
         }
+        4 => {
+            use crate::license as lic;
+            let pad = c.px(20.0);
+            let (head, detail) = lic::status();
+            c.text(&head, rect(x0, y, cw, c.px(24.0)), 0, c.p.accent, DT_LEFT | DT_SINGLELINE);
+            y += c.px(26.0);
+            let (_, dh) = c.measure(&detail, 1, cw);
+            c.text(&detail, rect(x0, y, cw, dh + 2), 1, c.p.muted, DT_LEFT | DT_WORDBREAK);
+            y += dh + c.px(22.0);
+
+            // código de este equipo
+            c.text(&tr("Código de este equipo"), rect(x0, y, cw, c.px(20.0)), 1, c.p.muted, DT_LEFT | DT_SINGLELINE);
+            y += c.px(24.0);
+            let bw = c.measure(&tr("Copiar código"), 3, 0).0 + c.px(40.0);
+            let fw = cw - bw - c.px(12.0);
+            let (fx, fh) = (x0, c.px(40.0));
+            c.buf.rrect(fx as f32, y as f32, fw as f32, fh as f32, c.px(8.0) as f32, c.p.card, 1.0);
+            c.buf.rrect_border(fx as f32, y as f32, fw as f32, fh as f32, c.px(8.0) as f32, 1.0, c.p.border, 1.0);
+            c.text(&lic::machine_code(), rect(fx + c.px(14.0), y, fw - c.px(20.0), fh), 0, c.p.text, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+            c.button(x0 + fw + c.px(12.0), y, &tr("Copiar código"), false, true, Cmd::CopyCode);
+            y += fh + c.px(20.0);
+
+            // clave de licencia
+            c.text(&tr("Clave de licencia"), rect(x0, y, cw, c.px(20.0)), 1, c.p.muted, DT_LEFT | DT_SINGLELINE);
+            y += c.px(24.0);
+            c.buf.rrect(x0 as f32, y as f32, cw as f32, fh as f32, c.px(8.0) as f32, c.p.card, 1.0);
+            c.buf.rrect_border(x0 as f32, y as f32, cw as f32, fh as f32, c.px(8.0) as f32, 1.0, c.p.border, 1.0);
+            let key = lic::key_preview();
+            let (shown, col) = if key.is_empty() { (tr("Copia tu clave y pulsa Activar").to_string(), c.p.muted) } else { (key, c.p.text) };
+            c.text(&shown, rect(x0 + c.px(14.0), y, cw - c.px(28.0), fh), 0, col, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+            y += fh + c.px(14.0);
+            let w1 = c.button(x0, y, &tr("Activar"), true, true, Cmd::Activate);
+            if lic::is_active() {
+                c.button(x0 + w1 + c.px(10.0), y, &tr("Quitar licencia"), false, true, Cmd::Unlicense);
+            }
+            let msg = lic::message();
+            if !msg.is_empty() {
+                c.text(&msg, rect(x0, y + c.px(44.0), cw, c.px(22.0)), 1, c.p.text, DT_LEFT | DT_SINGLELINE);
+                y += c.px(26.0);
+            }
+            y += c.px(58.0);
+
+            // adquirir
+            let br = rect(x0, y, cw, c.px(44.0));
+            let hot = c.hot(&br);
+            c.buf.rrect(br.left as f32, br.top as f32, cw as f32, c.px(44.0) as f32, c.px(8.0) as f32, c.p.accent, if hot { 0.85 } else { 1.0 });
+            c.text(&tr("ADQUIRIR LICENCIA"), br, 3, c.p.on_accent, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+            c.add_hit(br, Cmd::Buy);
+            y += c.px(64.0);
+
+            // instrucciones
+            let steps = [
+                tr("Cómo conseguir una licencia:").to_string(),
+                lic::t("1. Copia el código de este equipo (arriba).", "1. Copy this computer's code (above)."),
+                lic::t(&format!("2. Envíalo al creador: {}", lic::CONTACT), &format!("2. Send it to the author: {}", lic::CONTACT)),
+                lic::t("3. Copia la clave que recibas y pulsa Activar.", "3. Copy the key you receive and press Activate."),
+                String::new(),
+                lic::t("La licencia solo funciona en el equipo para el que se emitió. Se comprueba en local; no hace falta internet.", "The license only works on the computer it was issued for. It is checked locally; no internet needed."),
+            ];
+            for (i, line) in steps.iter().enumerate() {
+                if line.is_empty() {
+                    y += c.px(10.0);
+                    continue;
+                }
+                let (_, lh) = c.measure(line, 1, cw);
+                c.text(line, rect(x0, y, cw, lh + 2), 1, if i == 0 { c.p.text } else { c.p.muted }, DT_LEFT | DT_WORDBREAK);
+                y += lh + c.px(4.0);
+            }
+            let _ = pad;
+        }
         _ => {
             let r = rect(x0, y, cw, c.px(190.0));
             c.card(r);
@@ -841,24 +915,6 @@ fn render(c: &mut Ctx, s: &Snap, st: &Settings) -> (i32, (f32, f32, f32, f32)) {
             }
             y += c.px(200.0);
 
-            // licencia
-            let (head, detail) = crate::license::status();
-            let msg = crate::license::message();
-            let r = rect(x0, y, cw, c.px(176.0));
-            c.card(r);
-            c.text(&tr("Licencia"), rect(x0 + c.px(20.0), y + c.px(14.0), cw, c.px(26.0)), 2, c.p.text, ALIGN_L);
-            c.text(&head, rect(x0 + c.px(20.0), y + c.px(52.0), cw - c.px(40.0), c.px(22.0)), 0, c.p.accent, DT_LEFT | DT_SINGLELINE);
-            let (_, dh) = c.measure(&detail, 1, cw - c.px(40.0));
-            c.text(&detail, rect(x0 + c.px(20.0), y + c.px(78.0), cw - c.px(40.0), dh + 2), 1, c.p.muted, DT_LEFT | DT_WORDBREAK);
-            if !msg.is_empty() {
-                c.text(&msg, rect(x0 + c.px(20.0), y + c.px(78.0) + dh + c.px(6.0), cw - c.px(40.0), c.px(20.0)), 1, c.p.text, DT_LEFT | DT_SINGLELINE);
-            }
-            let by = y + c.px(176.0) - c.px(56.0);
-            let w1 = c.button(x0 + c.px(20.0), by, &tr("Activar desde el portapapeles"), true, true, Cmd::Activate);
-            if crate::license::is_licensed() {
-                c.button(x0 + c.px(30.0) + w1, by, &tr("Quitar licencia"), false, true, Cmd::Unlicense);
-            }
-            y += c.px(188.0);
         }
     }
 

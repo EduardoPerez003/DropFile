@@ -1016,6 +1016,13 @@ mod winmedia {
     pub fn doc_to_pdf(_: &Path, _: &Path) -> Result<(), String> { Err(NO.into()) }
 }
 
+/// Las funciones premium (PDF, vídeo, audio, documentos, conversión de comprimidos) piden licencia.
+pub fn is_premium(a: &Action) -> bool {
+    a.kinds.iter().any(|k| matches!(k, Kind::Pdf | Kind::Video | Kind::Audio | Kind::Doc))
+        || (a.mode == Mode::Convert && a.kinds.contains(&Kind::Archive))
+        || matches!(a.label, "PDF" | "Unir en PDF")
+}
+
 // ------------------------------------------------------------------ acciones generales
 
 fn copy_path(files: &[PathBuf], how: &str) -> R {

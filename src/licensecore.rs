@@ -18,9 +18,10 @@ pub fn today() -> u32 {
 }
 
 /// Datos que se firman: versión, caducidad y nombre.
-pub fn payload(name: &str, expires: Option<u32>) -> Vec<u8> {
-    let mut p = vec![1u8];
+pub fn payload(name: &str, expires: Option<u32>, machine: [u8; 8]) -> Vec<u8> {
+    let mut p = vec![2u8];
     p.extend_from_slice(&expires.unwrap_or(0).to_le_bytes());
+    p.extend_from_slice(&machine);
     p.extend_from_slice(name.as_bytes());
     p
 }
@@ -56,22 +57,49 @@ fn from_text(t: &str) -> Option<Vec<u8>> {
     Some(out)
 }
 
-/// Comprueba firma y caducidad.
-pub fn verify(text: &str) -> Result<Info, String> {
+/// Código de equipo: huella corta del identificador de Windows, como XXXX-XXXX-XXXX-XXXX.
+pub fn machine_id(guid: &str) -> [u8; 8] {
+    use sha2::{Digest, Sha256};
+    let h = Sha256::digest(format!("DropFile|{}", guid.trim().to_lowercase()));
+    h[..8].try_into().unwrap_or([0; 8])
+}
+
+pub fn format_code(id: [u8; 8]) -> String {
+    let hex: String = id.iter().map(|b| format!("{b:02X}")).collect();
+    hex.as_bytes().chunks(4).map(|c| std::str::from_utf8(c).unwrap_or("")).collect::<Vec<_>>().join("-")
+}
+
+pub fn parse_code(text: &str) -> Option<[u8; 8]> {
+    let hex: String = text.chars().filter(|c| c.is_ascii_hexdigit()).collect();
+    if hex.len() != 16 || text.chars().any(|c| !c.is_ascii_hexdigit() && c != '-' && !c.is_whitespace()) {
+        return None;
+    }
+    let mut id = [0u8; 8];
+    for (i, b) in id.iter_mut().enumerate() {
+        *b = u8::from_str_radix(&hex[i * 2..i * 2 + 2], 16).ok()?;
+    }
+    Some(id)
+}
+
+/// Comprueba firma, equipo y caducidad.
+pub fn verify(text: &str, machine: [u8; 8]) -> Result<Info, String> {
     let bad = || "Clave no válida".to_string();
     let bytes = from_text(text).ok_or_else(bad)?;
-    if bytes.len() < 1 + 4 + 1 + 64 {
+    if bytes.len() < 1 + 4 + 8 + 1 + 64 {
         return Err(bad());
     }
     let (payload, sig) = bytes.split_at(bytes.len() - 64);
     let sig = Signature::from_slice(sig).map_err(|_| bad())?;
     let key = VerifyingKey::from_bytes(&PUBLIC_KEY).map_err(|_| bad())?;
     key.verify(payload, &sig).map_err(|_| bad())?;
-    if payload[0] != 1 {
+    if payload[0] != 2 {
         return Err(bad());
     }
+    if payload[5..13] != machine {
+        return Err("Esta licencia es de otro equipo".to_string());
+    }
     let days = u32::from_le_bytes([payload[1], payload[2], payload[3], payload[4]]);
-    let name = String::from_utf8(payload[5..].to_vec()).map_err(|_| bad())?;
+    let name = String::from_utf8(payload[13..].to_vec()).map_err(|_| bad())?;
     let expires = (days != 0).then_some(days);
     if let Some(d) = expires {
         if d < today() {
