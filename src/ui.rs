@@ -51,6 +51,8 @@ enum Cmd {
     Save,
     UndoEdit,
     Reset,
+    Activate,
+    Unlicense,
 }
 
 struct Pal {
@@ -408,6 +410,8 @@ fn click(c: Cmd) {
                 apply = true;
             }
         }
+        Cmd::Activate => crate::license::activate_from_clipboard(),
+        Cmd::Unlicense => crate::license::remove(),
         Cmd::UndoEdit => load_edit(u),
         Cmd::Reset => {
             let key = actions::layout_key(u.cat, MODES[u.wmode]);
@@ -836,6 +840,25 @@ fn render(c: &mut Ctx, s: &Snap, st: &Settings) -> (i32, (f32, f32, f32, f32)) {
                 ly += lh + c.px(8.0);
             }
             y += c.px(200.0);
+
+            // licencia
+            let (head, detail) = crate::license::status();
+            let msg = crate::license::message();
+            let r = rect(x0, y, cw, c.px(176.0));
+            c.card(r);
+            c.text(&tr("Licencia"), rect(x0 + c.px(20.0), y + c.px(14.0), cw, c.px(26.0)), 2, c.p.text, ALIGN_L);
+            c.text(&head, rect(x0 + c.px(20.0), y + c.px(52.0), cw - c.px(40.0), c.px(22.0)), 0, c.p.accent, DT_LEFT | DT_SINGLELINE);
+            let (_, dh) = c.measure(&detail, 1, cw - c.px(40.0));
+            c.text(&detail, rect(x0 + c.px(20.0), y + c.px(78.0), cw - c.px(40.0), dh + 2), 1, c.p.muted, DT_LEFT | DT_WORDBREAK);
+            if !msg.is_empty() {
+                c.text(&msg, rect(x0 + c.px(20.0), y + c.px(78.0) + dh + c.px(6.0), cw - c.px(40.0), c.px(20.0)), 1, c.p.text, DT_LEFT | DT_SINGLELINE);
+            }
+            let by = y + c.px(176.0) - c.px(56.0);
+            let w1 = c.button(x0 + c.px(20.0), by, &tr("Activar desde el portapapeles"), true, true, Cmd::Activate);
+            if crate::license::is_licensed() {
+                c.button(x0 + c.px(30.0) + w1, by, &tr("Quitar licencia"), false, true, Cmd::Unlicense);
+            }
+            y += c.px(188.0);
         }
     }
 

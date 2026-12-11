@@ -1124,6 +1124,33 @@ mod sys {
         }
     }
 
+    pub fn get_clipboard() -> Result<String, String> {
+        use windows::Win32::Foundation::HGLOBAL;
+        use windows::Win32::System::DataExchange::*;
+        use windows::Win32::System::Memory::*;
+        use windows::Win32::System::Ole::CF_UNICODETEXT;
+        unsafe {
+            OpenClipboard(None).map_err(err)?;
+            let result = (|| -> Result<String, String> {
+                let h = GetClipboardData(CF_UNICODETEXT.0 as u32).map_err(err)?;
+                let g = HGLOBAL(h.0 as _);
+                let p = GlobalLock(g) as *const u16;
+                if p.is_null() {
+                    return Err("Portapapeles vacío".into());
+                }
+                let mut n = 0;
+                while *p.add(n) != 0 && n < 4096 {
+                    n += 1;
+                }
+                let text = String::from_utf16_lossy(std::slice::from_raw_parts(p, n));
+                let _ = GlobalUnlock(g);
+                Ok(text)
+            })();
+            let _ = CloseClipboard();
+            result
+        }
+    }
+
     pub fn reveal(p: &Path) -> Result<(), String> {
         std::process::Command::new("explorer").raw_arg(format!("/select,\"{}\"", p.display())).spawn().map_err(err)?;
         Ok(())
@@ -1148,6 +1175,7 @@ mod sys {
 mod sys {
     use std::path::Path;
     pub fn set_clipboard(_: &str) -> Result<(), String> { Err("Solo en Windows".into()) }
+    pub fn get_clipboard() -> Result<String, String> { Err("Solo en Windows".into()) }
     pub fn reveal(_: &Path) -> Result<(), String> { Err("Solo en Windows".into()) }
     pub fn terminal(_: &Path) -> Result<(), String> { Err("Solo en Windows".into()) }
     pub fn wallpaper(_: &Path) -> Result<(), String> { Err("Solo en Windows".into()) }

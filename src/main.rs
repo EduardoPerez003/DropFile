@@ -5,6 +5,8 @@
 mod actions;
 mod dropt;
 mod flyout;
+mod license;
+mod licensecore;
 mod raster;
 mod settings;
 mod ui;
@@ -34,12 +36,14 @@ const WM_CYCLE: u32 = WM_APP + 3;
 const WM_CANCEL: u32 = WM_APP + 4;
 const WM_BTNUP: u32 = WM_APP + 5;
 const WM_JOB: u32 = WM_APP + 6;
+const WM_LOCKED: u32 = WM_APP + 7;
 
 const TIMER_HIDE: usize = 1;
 const TIMER_DWELL: usize = 2;
 const RUN_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
 
 // Estado que leen los hooks (deben ser rapidísimos, por eso son atómicos).
+static NAGGED: AtomicBool = AtomicBool::new(false);
 static LDOWN: AtomicBool = AtomicBool::new(false);
 static MOVED: AtomicBool = AtomicBool::new(false);
 static SHIFT_DOWN: AtomicBool = AtomicBool::new(false);
@@ -597,6 +601,15 @@ unsafe fn main_proc_inner(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT
             }
             LRESULT(0)
         }
+        WM_LOCKED => {
+            let (t, b) = if settings::is_es() {
+                ("Prueba terminada", "Activa tu licencia en Ajustes → Acerca de para seguir usando DropFile.")
+            } else {
+                ("Trial ended", "Activate your license in Settings → About to keep using DropFile.")
+            };
+            balloon(hwnd, t, b);
+            LRESULT(0)
+        }
         WM_JOB => {
             let boxed = Box::from_raw(l.0 as *mut (String, String));
             let failed = boxed.0 == "DropFile";
@@ -686,7 +699,11 @@ unsafe fn key_hook_inner(code: i32, w: WPARAM, l: LPARAM) {
                         if VISIBLE.load(Relaxed) {
                             post(WM_CYCLE);
                         } else if LDOWN.load(Relaxed) && MOVED.load(Relaxed) {
-                            post(WM_SHOW);
+                            if license::allowed() {
+                                post(WM_SHOW);
+                            } else if !NAGGED.swap(true, Relaxed) {
+                                post(WM_LOCKED);
+                            }
                         }
                     }
                 } else if up {
@@ -742,6 +759,7 @@ unsafe fn run() -> Result<()> {
     }
     let _ = SetProcessDPIAware();
     OleInitialize(None)?;
+    license::init();
 
     let hinst: HINSTANCE = GetModuleHandleW(None)?.into();
     let cursor = LoadCursorW(None, IDC_ARROW)?;

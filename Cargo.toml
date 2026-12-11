@@ -5,7 +5,16 @@ description = "DropFile: arrastra archivos, toca Shift y conviértelos al instan
 version = "0.1.0"
 edition = "2021"
 
+[[bin]]
+name = "dropfile"
+path = "src/main.rs"
+
+[[bin]]
+name = "licgen"
+path = "src/licgen.rs"
+
 [dependencies]
+ed25519-dalek = { version = "2", default-features = false }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "bmp", "gif", "tiff"] }
 zip = { version = "2", default-features = false, features = ["deflate"] }
 windows-core = "0.58"
