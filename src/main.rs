@@ -187,6 +187,10 @@ fn redraw() {
         (a.wheel, a.origin, wheel::View { labels, hover: a.hover, caps, big, small, mode_idx, theme: a.theme })
     });
     if let Some((wnd, origin, view)) = snap {
+        // siempre por encima de cualquier otra ventana, también de las que se abrieron después
+        unsafe {
+            let _ = SetWindowPos(wnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        }
         wheel::present(wnd, origin, &view);
     }
 }

@@ -77,7 +77,7 @@ fn palette(dark: bool, accent: Rgb) -> Pal {
 /// Geometría común: (ancho, alto cabecera, alto fila, alto separador, margen)
 fn metrics(k: f32) -> (i32, i32, i32, i32, i32) {
     let px = |v: f32| (v * k).round() as i32;
-    (px(300.0), px(78.0), px(40.0), px(13.0), px(6.0))
+    (px(280.0), 0, px(40.0), px(13.0), px(6.0))
 }
 
 /// Rectángulos de cada elemento (posición vertical relativa a la ventana).
@@ -256,28 +256,9 @@ unsafe fn text(dc: HDC, fonts: &[HFONT], font: usize, s: &str, r: RECT, color: R
 #[allow(clippy::too_many_arguments)]
 unsafe fn render(buf: &mut Buf, dc: HDC, p: &Pal, icon: HICON, paused: bool, hover: Option<usize>, k: f32, fonts: &[HFONT]) {
     let px = |v: f32| (v * k).round() as i32;
-    let (w, head, _, _, pad) = metrics(k);
+    let (w, _, _, _, pad) = metrics(k);
     let h = buf.h;
     buf.clear(p.bg);
-
-    // cabecera: logo, nombre y estado
-    let isz = px(40.0);
-    let _ = DrawIconEx(dc, px(16.0), px(18.0), icon, isz, isz, 0, None, DI_NORMAL);
-    text(dc, fonts, 0, "DropFile", RECT { left: px(66.0), top: px(14.0), right: w, bottom: px(38.0) }, p.text, DT_LEFT | DT_VCENTER);
-    let key = if settings::get().wheel_key == 1 { "Ctrl" } else { "Shift" };
-    let status = if paused {
-        tr("En pausa").to_string()
-    } else if settings::is_es() {
-        format!("Listo · arrastra archivos, toca {key}")
-    } else {
-        format!("Ready · drag files, tap {key}")
-    };
-    let dot = if paused { (230, 170, 60) } else { (70, 200, 120) };
-    buf.circle(px(72.0) as f32, px(50.0) as f32, px(3.5) as f32, dot, 1.0);
-    text(dc, fonts, 1, &status, RECT { left: px(82.0), top: px(40.0), right: w - px(8.0), bottom: px(62.0) }, p.muted, DT_LEFT | DT_VCENTER);
-    for x in 0..w {
-        buf.blend(x, head - 1, p.border, 1.0);
-    }
 
     // opciones
     let list = items(paused);

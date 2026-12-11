@@ -839,11 +839,6 @@ fn render(c: &mut Ctx, s: &Snap, st: &Settings) -> (i32, (f32, f32, f32, f32)) {
         }
     }
 
-    // nieve decorativa
-    if st.christmas {
-        snow(c, side, w, h, s.page);
-    }
-
     // barra lateral (encima del contenido)
     let sr = rect(0, 0, side, h);
     c.buf.rrect(0.0, 0.0, side as f32, h as f32, 0.0, c.p.side, 1.0);
@@ -862,21 +857,41 @@ fn render(c: &mut Ctx, s: &Snap, st: &Settings) -> (i32, (f32, f32, f32, f32)) {
         ny += c.px(46.0);
     }
     let _ = sr;
+    // nieve por toda la ventana, también sobre la barra lateral
+    if st.christmas {
+        snow(c, side, w, h, s.page);
+    }
     (y + s.scroll, geo)
 }
 
-/// Copos de nieve fijos (posiciones pseudoaleatorias) detrás de la barra lateral.
-fn snow(c: &mut Ctx, side: i32, w: i32, h: i32, seed: usize) {
+/// Copos de nieve y un montón de nieve abajo, por toda la ventana (posiciones fijas por página).
+fn snow(c: &mut Ctx, _side: i32, w: i32, h: i32, seed: usize) {
     let mut v: u32 = 12345 + seed as u32 * 977;
     let mut next = || {
         v = v.wrapping_mul(1664525).wrapping_add(1013904223);
         (v >> 8) as f32 / 16_777_216.0
     };
-    let color = mix(c.p.muted, c.p.bg, 0.2);
-    for _ in 0..28 {
-        let x = side + (next() * (w - side) as f32) as i32;
-        let y = (next() * h as f32) as i32;
-        let r = 2.0 + next() * 2.5;
-        c.buf.circle(x as f32, y as f32, r, color, 0.55);
+    let color: Rgb = if crate::settings::is_dark() { (236, 242, 255) } else { (140, 170, 210) };
+    for i in 0..46 {
+        let (x, y) = (next() * w as f32, next() * h as f32 * 0.94);
+        let r = c.px(2.5 + next() * 5.5) as f32;
+        let a = 0.35 + next() * 0.4;
+        if i % 3 == 0 {
+            c.buf.circle(x, y, r * 0.45, color, a); // copo pequeño: bolita
+        } else {
+            // copo de seis puntas: tres trazos que se cruzan
+            for k in 0..3 {
+                let t = k as f32 * std::f32::consts::PI / 3.0 + 0.3;
+                let (dx, dy) = (r * t.cos(), r * t.sin());
+                c.buf.line(x - dx, y - dy, x + dx, y + dy, (r * 0.2).max(1.0), color, a);
+            }
+        }
+    }
+    // montón de nieve en el borde inferior
+    let mut x = 0.0;
+    while x < w as f32 {
+        let r = c.px(8.0 + next() * 9.0) as f32;
+        c.buf.circle(x, h as f32 + r * 0.35, r, color, 0.55);
+        x += r * 1.1;
     }
 }
