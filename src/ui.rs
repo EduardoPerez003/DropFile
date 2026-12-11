@@ -18,14 +18,25 @@ use crate::settings::{self, tr, tr_dyn, Settings};
 const PAGES: [&str; 7] = ["General", "Apariencia", "Atajos", "Rueda", "Licencia", "Más apps", "Acerca de"];
 
 /// Mis otras apps (nombre, repositorio). Para añadir una, una línea más.
-const APPS: [(&str, &str); 6] = [
-    ("Shaker.IA", "Shaker.IA"),
-    ("Calculadora", "calculadora"),
-    ("Ojo ASCII", "ojo-ascii"),
-    ("Pulga", "pulga"),
-    ("Portfolio", "portfolio"),
-    ("Parachute Panic", "parachute-panic"),
-];
+const APPS: [(&str, &str); 1] = [("Shaker.IA", "Shaker.IA")];
+const SHAKER_PNG: &[u8] = include_bytes!("../assets/shaker.png");
+
+thread_local! {
+    static SHAKER: std::cell::RefCell<Option<(u32, image::RgbaImage)>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Logo de Shaker.IA con `w` px de ancho (se redimensiona una vez por tamaño).
+fn shaker_logo(w: u32) -> image::RgbaImage {
+    SHAKER.with(|c| {
+        let mut c = c.borrow_mut();
+        if c.as_ref().map(|x| x.0) != Some(w) {
+            let img = image::load_from_memory(SHAKER_PNG).map(|i| i.to_rgba8()).unwrap_or_else(|_| image::RgbaImage::new(1, 1));
+            let h = (img.height() * w / img.width().max(1)).max(1);
+            *c = Some((w, image::imageops::resize(&img, w, h, image::imageops::FilterType::Triangle)));
+        }
+        c.as_ref().unwrap().1.clone()
+    })
+}
 const MODES: [Mode; 3] = Mode::ALL;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -1060,14 +1071,17 @@ fn render(c: &mut Ctx, s: &Snap, st: &Settings) -> (i32, (f32, f32, f32, f32)) {
                 let (col, row) = ((i % cols) as i32, (i / cols) as i32);
                 let r = rect(x0 + col * (cwid + gap), y + row * (ch + gap), cwid, ch);
                 c.card(r);
-                // inicial de la app dentro de un círculo de color
-                let (cx, cy) = ((r.left + c.px(40.0)) as f32, (r.top + ch / 2) as f32);
-                c.buf.circle(cx, cy, c.px(22.0) as f32, c.p.accent, 1.0);
-                let ini: String = name.chars().next().map(|x| x.to_uppercase().to_string()).unwrap_or_default();
-                c.text(&ini, rect(cx as i32 - c.px(22.0), cy as i32 - c.px(22.0), c.px(44.0), c.px(44.0)), 2, c.p.on_accent, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+                // logo sobre una insignia oscura
+                let (bx, by, bs) = (r.left + c.px(14.0), r.top + (ch - c.px(52.0)) / 2, c.px(52.0));
+                c.buf.rrect(bx as f32, by as f32, bs as f32, bs as f32, c.px(12.0) as f32, (14, 20, 36), 1.0);
+                let logo = shaker_logo((bs - c.px(10.0)) as u32);
+                let (lx, ly) = (bx + (bs - logo.width() as i32) / 2, by + (bs - logo.height() as i32) / 2);
+                for (x, y, p) in logo.enumerate_pixels() {
+                    c.buf.blend(lx + x as i32, ly + y as i32, (p[0], p[1], p[2]), p[3] as f32 / 255.0);
+                }
                 c.text(name, rect(r.left + c.px(80.0), r.top + c.px(12.0), cwid - c.px(190.0), c.px(24.0)), 0, c.p.text, DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS);
                 c.text(&format!("github.com/EduardoPerez003/{repo}"), rect(r.left + c.px(80.0), r.top + c.px(38.0), cwid - c.px(190.0), c.px(20.0)), 1, c.p.muted, DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS);
-                c.button(r.right - c.measure(&tr("Abrir"), 3, 0).0 - c.px(40.0) - c.px(14.0), r.top + (ch - c.px(38.0)) / 2, &tr("Abrir"), false, true, Cmd::App(i));
+                c.button(r.right - c.measure(&tr("Obtener"), 3, 0).0 - c.px(40.0) - c.px(14.0), r.top + (ch - c.px(38.0)) / 2, &tr("Obtener"), false, true, Cmd::App(i));
             }
             y += ((APPS.len() + cols - 1) / cols) as i32 * (ch + gap);
         }

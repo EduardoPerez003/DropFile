@@ -297,6 +297,7 @@ const EN: &[(&str, &str)] = &[
     ("Acerca de", "About"),
     ("Más apps", "More apps"),
     ("Abrir", "Open"),
+    ("Obtener", "Get"),
     ("Funcionar solo en el Explorador", "Work only in File Explorer"),
     ("La rueda se abre solo con archivos que arrastres desde el Explorador o el escritorio. Actívalo si al arrastrar con Shift en otras apps (Photoshop, Illustrator, Figma) se abre sin querer.", "The wheel opens only for files you drag from File Explorer or the desktop. Turn this on if Shift-dragging in other apps (like Photoshop, Illustrator or Figma) opens it by mistake."),
     ("Clics firmes", "Steady clicks"),

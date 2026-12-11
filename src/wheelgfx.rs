@@ -40,17 +40,16 @@ pub fn palette(dark: bool, accent: Option<(u8, u8, u8)>) -> Pal {
     let hover = hover_rgb(dark, accent);
     let lum = 0.299 * hover.0 + 0.587 * hover.1 + 0.114 * hover.2;
     Pal {
-        text: if dark { (236, 238, 245) } else { (30, 31, 38) },
+        text: if dark { (226, 236, 252) } else { (30, 40, 66) },
         muted: if dark { (150, 154, 170) } else { (120, 123, 136) },
-        hover_text: if lum > 150.0 { (20, 20, 26) } else { (255, 255, 255) },
+        hover_text: if lum > 150.0 { (14, 18, 30) } else { (255, 255, 255) },
     }
 }
 
 fn hover_rgb(dark: bool, accent: Option<(u8, u8, u8)>) -> C3 {
     match accent {
         Some(a) => (a.0 as f32, a.1 as f32, a.2 as f32),
-        None if dark => (236.0, 238.0, 246.0),
-        None => (24.0, 24.0, 30.0),
+        None => (79.0, 140.0, 255.0),
     }
 }
 
@@ -81,12 +80,12 @@ pub fn open_alpha(open: f32) -> f32 {
 }
 
 // radios base (a escala 1)
-pub const R_IN: f32 = 76.0;
+pub const R_IN: f32 = 80.0;
 pub const R_OUT: f32 = 160.0;
 const R_RIM: f32 = 166.0;
 const R_DISC: f32 = 68.0;
-const GAP: f32 = 2.4;
-const CORNER: f32 = 9.0;
+const GAP: f32 = 3.2;
+const CORNER: f32 = 16.0;
 
 /// Centro de la porción `i` (para el texto y el icono).
 pub fn slot_pos(i: usize, n: usize, rot: f32, c: f32, ke: f32) -> (f32, f32) {
@@ -122,9 +121,9 @@ pub fn render(pix: &mut [u32], s: i32, g: &Gfx) {
     let pal = palette(g.dark, g.accent);
     let hov_col = hover_rgb(g.dark, g.accent);
     let (base, base_a, disc_col, edge_col) = if g.dark {
-        ((26.0, 28.0, 37.0), 0.88, (14.0, 15.0, 21.0), (255.0, 255.0, 255.0))
+        ((20.0, 30.0, 52.0), 0.86, (11.0, 17.0, 32.0), (150.0, 200.0, 255.0))
     } else {
-        ((252.0, 252.0, 254.0), 0.93, (255.0, 255.0, 255.0), (120.0, 124.0, 140.0))
+        ((244.0, 249.0, 255.0), 0.93, (255.0, 255.0, 255.0), (90.0, 130.0, 190.0))
     };
     let r_in = R_IN * ke;
     let r_out0 = R_OUT * ke;
@@ -167,8 +166,9 @@ pub fn render(pix: &mut [u32], s: i32, g: &Gfx) {
                 let cov = clamp01(d + 0.5);
                 if cov > 0.0 {
                     let grad = clamp01((r - r_in) / (r_out0 - r_in));
-                    let lit = if g.dark { mix(base, (44.0, 47.0, 62.0), grad * 0.8) } else { mix(base, (236.0, 238.0, 244.0), grad * 0.7) };
-                    let col = mix(lit, hov_col, h);
+                    let lit = if g.dark { mix(base, (34.0, 54.0, 92.0), grad * 0.9) } else { mix(base, (214.0, 228.0, 248.0), grad * 0.8) };
+                    let hv = mix(hov_col, (255.0, 255.0, 255.0), 0.22 * (1.0 - grad));
+                    let col = mix(lit, hv, h);
                     let edge = clamp01(1.5 - d) * (0.13 + 0.10 * (1.0 - grad));
                     let col = mix(col, edge_col, edge);
                     let al = (base_a + (1.0 - base_a) * h) * (0.35 + 0.65 * g.fade) * cov;
@@ -177,10 +177,9 @@ pub fn render(pix: &mut [u32], s: i32, g: &Gfx) {
             }
 
             // aro de cristal
-            let ring = clamp01(1.0 - ((r - r_rim).abs() - 1.4 * ke));
+            let ring = clamp01(1.0 - ((r - r_rim).abs() - 0.8 * ke));
             put(&mut px, edge_col, ring * if g.dark { 0.20 } else { 0.30 });
-            let ring2 = clamp01(1.0 - ((r - r_rim - 5.0 * ke).abs() - 0.6 * ke));
-            put(&mut px, edge_col, ring2 * 0.08);
+            
 
             // disco central
             if r < r_disc + 2.0 {
@@ -242,6 +241,19 @@ pub fn render(pix: &mut [u32], s: i32, g: &Gfx) {
         let h = g.hov.get(i).copied().unwrap_or(0.0);
         let (x, y) = slot_pos(i, n, g.rot, c, ke);
         let (iy, _, _) = slot_layout(g.subs.get(i).copied().unwrap_or(false));
+        let by = y + iy * ke;
+        let rb = is as f32 * 0.78;
+        let bc = mix(if g.dark { (255.0, 255.0, 255.0) } else { (60.0, 110.0, 190.0) }, hov_col, h);
+        for yy in (by - rb) as i32 - 1..=(by + rb) as i32 + 1 {
+            for xx in (x - rb) as i32 - 1..=(x + rb) as i32 + 1 {
+                if xx < 0 || yy < 0 || xx >= s || yy >= s {
+                    continue;
+                }
+                let d = ((xx as f32 + 0.5 - x).powi(2) + (yy as f32 + 0.5 - by).powi(2)).sqrt();
+                let cv = clamp01(rb - d + 0.5);
+                put(&mut pix[(yy * s + xx) as usize], if h > 0.5 { (255.0, 255.0, 255.0) } else { bc }, cv * (0.10 + 0.14 * h) * ga * g.fade);
+            }
+        }
         let mask = icon_mask(g.icons[i], is);
         let col = mix(f3(pal.text), f3(pal.hover_text), h);
         blit(pix, s, &mask, is as i32, x - is as f32 / 2.0, y + iy * ke - is as f32 / 2.0, col, ga * (0.35 + 0.65 * g.fade));
