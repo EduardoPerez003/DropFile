@@ -543,7 +543,7 @@ pub(crate) fn flyout_cmd(c: flyout::Cmd) {
             }
         }
         flyout::Cmd::Settings => ui::open(),
-        flyout::Cmd::About => ui::open_page(5),
+        flyout::Cmd::About => ui::open_page(6),
         flyout::Cmd::Help => unsafe {
             let key = if settings::get().wheel_key == 1 { "Ctrl" } else { "Shift" };
             let (title, body) = if settings::is_es() {

@@ -15,7 +15,17 @@ use crate::actions::{self, Mode, CATS};
 use crate::raster::*;
 use crate::settings::{self, tr, tr_dyn, Settings};
 
-const PAGES: [&str; 6] = ["General", "Apariencia", "Atajos", "Rueda", "Licencia", "Acerca de"];
+const PAGES: [&str; 7] = ["General", "Apariencia", "Atajos", "Rueda", "Licencia", "Más apps", "Acerca de"];
+
+/// Mis otras apps (nombre, repositorio). Para añadir una, una línea más.
+const APPS: [(&str, &str); 6] = [
+    ("Shaker.IA", "Shaker.IA"),
+    ("Calculadora", "calculadora"),
+    ("Ojo ASCII", "ojo-ascii"),
+    ("Pulga", "pulga"),
+    ("Portfolio", "portfolio"),
+    ("Parachute Panic", "parachute-panic"),
+];
 const MODES: [Mode; 3] = Mode::ALL;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -56,6 +66,7 @@ enum Cmd {
     CopyCode,
     Buy,
     Open(usize),
+    App(usize),
 }
 
 struct Pal {
@@ -474,6 +485,7 @@ fn click(c: Cmd) {
             }
         }
         Cmd::Open(i) => crate::license::open_url(LINKS[i.min(1)]),
+        Cmd::App(i) => crate::license::open_url(&format!("https://github.com/EduardoPerez003/{}", APPS[i.min(APPS.len() - 1)].1)),
         Cmd::Unlicense => crate::license::remove(),
         Cmd::CopyCode => crate::license::copy_code(),
         Cmd::Buy => crate::license::buy(),
@@ -713,6 +725,65 @@ impl<'a> Ctx<'a> {
             self.add_hit(r, cmd);
         }
         w
+    }
+}
+
+/// Icono pequeño (unos 18 px) de cada apartado de la barra lateral, centrado en (cx, cy).
+fn nav_icon(c: &mut Ctx, page: usize, cx: f32, cy: f32, col: Rgb) {
+    let k = c.k;
+    let b = &mut c.buf;
+    let ring = |b: &mut Buf, x: f32, y: f32, r: f32, w: f32| b.rrect_border(x - r, y - r, 2.0 * r, 2.0 * r, r, w, col, 1.0);
+    match page {
+        0 => {
+            // engranaje
+            for i in 0..8 {
+                let a = i as f32 * std::f32::consts::TAU / 8.0;
+                b.circle(cx + 7.2 * k * a.cos(), cy + 7.2 * k * a.sin(), 1.7 * k, col, 1.0);
+            }
+            ring(b, cx, cy, 5.2 * k, 2.0 * k);
+        }
+        1 => {
+            // paleta: aro con tres puntos
+            ring(b, cx, cy, 8.0 * k, 1.8 * k);
+            for (dx, dy) in [(-3.0, -2.5), (3.0, -2.5), (0.0, 3.2)] {
+                b.circle(cx + dx * k, cy + dy * k, 1.6 * k, col, 1.0);
+            }
+        }
+        2 => {
+            // teclado
+            b.rrect_border(cx - 9.0 * k, cy - 6.0 * k, 18.0 * k, 12.0 * k, 2.5 * k, 1.8 * k, col, 1.0);
+            for i in 0..3 {
+                b.rrect(cx - 5.5 * k + i as f32 * 4.0 * k, cy - 2.8 * k, 2.4 * k, 2.2 * k, 0.6 * k, col, 1.0);
+            }
+            b.rrect(cx - 4.5 * k, cy + 1.2 * k, 9.0 * k, 2.0 * k, 0.8 * k, col, 1.0);
+        }
+        3 => {
+            // rueda: aro con radios
+            ring(b, cx, cy, 8.2 * k, 1.8 * k);
+            for i in 0..3 {
+                let a = i as f32 * std::f32::consts::PI / 3.0 + 0.5;
+                b.line(cx - 8.0 * k * a.cos(), cy - 8.0 * k * a.sin(), cx + 8.0 * k * a.cos(), cy + 8.0 * k * a.sin(), 1.4 * k, col, 1.0);
+            }
+        }
+        4 => {
+            // llave
+            ring(b, cx - 4.5 * k, cy, 4.2 * k, 1.9 * k);
+            b.line(cx - 0.5 * k, cy, cx + 8.5 * k, cy, 1.9 * k, col, 1.0);
+            b.line(cx + 5.0 * k, cy, cx + 5.0 * k, cy + 3.8 * k, 1.8 * k, col, 1.0);
+            b.line(cx + 8.0 * k, cy, cx + 8.0 * k, cy + 3.0 * k, 1.8 * k, col, 1.0);
+        }
+        5 => {
+            // cuadrícula de apps
+            for (dx, dy) in [(-5.0, -5.0), (1.2, -5.0), (-5.0, 1.2), (1.2, 1.2)] {
+                b.rrect(cx + dx * k - 0.8 * k, cy + dy * k - 0.8 * k, 5.6 * k, 5.6 * k, 1.4 * k, col, 1.0);
+            }
+        }
+        _ => {
+            // información
+            ring(b, cx, cy, 8.2 * k, 1.8 * k);
+            b.circle(cx, cy - 3.6 * k, 1.3 * k, col, 1.0);
+            b.line(cx, cy - 0.8 * k, cx, cy + 4.2 * k, 1.9 * k, col, 1.0);
+        }
     }
 }
 
@@ -981,6 +1052,25 @@ fn render(c: &mut Ctx, s: &Snap, st: &Settings) -> (i32, (f32, f32, f32, f32)) {
             }
             let _ = pad;
         }
+        5 => {
+            let cols = if cw > c.px(620.0) { 2 } else { 1 };
+            let gap = c.px(12.0);
+            let (cwid, ch) = ((cw - gap * (cols as i32 - 1)) / cols as i32, c.px(74.0));
+            for (i, (name, repo)) in APPS.iter().enumerate() {
+                let (col, row) = ((i % cols) as i32, (i / cols) as i32);
+                let r = rect(x0 + col * (cwid + gap), y + row * (ch + gap), cwid, ch);
+                c.card(r);
+                // inicial de la app dentro de un círculo de color
+                let (cx, cy) = ((r.left + c.px(40.0)) as f32, (r.top + ch / 2) as f32);
+                c.buf.circle(cx, cy, c.px(22.0) as f32, c.p.accent, 1.0);
+                let ini: String = name.chars().next().map(|x| x.to_uppercase().to_string()).unwrap_or_default();
+                c.text(&ini, rect(cx as i32 - c.px(22.0), cy as i32 - c.px(22.0), c.px(44.0), c.px(44.0)), 2, c.p.on_accent, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+                c.text(name, rect(r.left + c.px(80.0), r.top + c.px(12.0), cwid - c.px(190.0), c.px(24.0)), 0, c.p.text, DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS);
+                c.text(&format!("github.com/EduardoPerez003/{repo}"), rect(r.left + c.px(80.0), r.top + c.px(38.0), cwid - c.px(190.0), c.px(20.0)), 1, c.p.muted, DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS);
+                c.button(r.right - c.measure(&tr("Abrir"), 3, 0).0 - c.px(40.0) - c.px(14.0), r.top + (ch - c.px(38.0)) / 2, &tr("Abrir"), false, true, Cmd::App(i));
+            }
+            y += ((APPS.len() + cols - 1) / cols) as i32 * (ch + gap);
+        }
         _ => {
             let r = rect(x0, y, cw, c.px(190.0));
             c.card(r);
@@ -1018,7 +1108,8 @@ fn render(c: &mut Ctx, s: &Snap, st: &Settings) -> (i32, (f32, f32, f32, f32)) {
         } else if c.hot(&r) {
             c.buf.rrect(r.left as f32, r.top as f32, (r.right - r.left) as f32, (r.bottom - r.top) as f32, c.px(8.0) as f32, c.p.sel, 0.6);
         }
-        c.text(&tr_dyn(name), rect(r.left + c.px(20.0), r.top, r.right - r.left - c.px(20.0), r.bottom - r.top), 4, c.p.text, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        nav_icon(c, i, (r.left + c.px(26.0)) as f32, (r.top + (r.bottom - r.top) / 2) as f32, if i == s.page { c.p.accent } else { c.p.muted });
+        c.text(&tr_dyn(name), rect(r.left + c.px(50.0), r.top, r.right - r.left - c.px(50.0), r.bottom - r.top), 4, c.p.text, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
         c.add_hit(r, Cmd::Page(i));
         ny += c.px(46.0);
     }
