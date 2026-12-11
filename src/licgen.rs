@@ -10,7 +10,7 @@ use std::os::windows::process::CommandExt;
 use std::sync::atomic::{AtomicIsize, Ordering::Relaxed};
 
 use ed25519_dalek::{Signer, SigningKey};
-use windows::core::*;
+use windows::core::{w, HSTRING, PCWSTR};
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
