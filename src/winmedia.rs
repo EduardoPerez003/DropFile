@@ -191,16 +191,19 @@ pub fn doc_to_pdf(src: &Path, dst: &Path) -> Result<(), String> {
             "$a=New-Object -ComObject PowerPoint.Application; try{ $d=$a.Presentations.Open($env:DF_IN,-1,0,0); $d.SaveAs($env:DF_OUT,32); $d.Close() } finally { $a.Quit() }"
         }
     };
-    let ok = run_hidden(
-        std::process::Command::new("powershell")
-            .args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script])
+    let mut err = String::new();
+    {
+        let mut cmd = std::process::Command::new("powershell");
+        cmd.args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script])
             .env("DF_IN", src)
-            .env("DF_OUT", dst),
-    )
-    .map(|s| s.success())
-    .unwrap_or(false);
-    if ok && dst.exists() {
-        return Ok(());
+            .env("DF_OUT", dst)
+            .stdin(std::process::Stdio::null())
+            .creation_flags(0x08000000);
+        match cmd.output() {
+            Ok(o) if o.status.success() && dst.exists() => return Ok(()),
+            Ok(o) => err = String::from_utf8_lossy(&o.stderr).lines().find(|l| !l.trim().is_empty()).unwrap_or("").trim().chars().take(120).collect(),
+            Err(e) => err = e.to_string(),
+        }
     }
     // LibreOffice
     let pf = ["ProgramFiles", "ProgramFiles(x86)"].iter().filter_map(|v| std::env::var_os(v)).map(std::path::PathBuf::from);
@@ -216,5 +219,11 @@ pub fn doc_to_pdf(src: &Path, dst: &Path) -> Result<(), String> {
             return Ok(());
         }
     }
-    Err("Hace falta Microsoft Office o LibreOffice instalado".into())
+    if matches!(ext.as_str(), "docx") {
+        // sin Office ni LibreOffice: PDF de solo texto
+        if crate::docxpdf::docx_to_pdf(src, dst).is_ok() {
+            return Ok(());
+        }
+    }
+    Err(format!("Hace falta Microsoft Office o LibreOffice instalado ({err})"))
 }

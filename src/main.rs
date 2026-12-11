@@ -3,6 +3,7 @@
 //! Vive en la bandeja del sistema y usa muy poca memoria.
 
 mod actions;
+mod docxpdf;
 mod dropt;
 mod flyout;
 mod icons;
@@ -12,6 +13,7 @@ mod raster;
 mod settings;
 mod ui;
 mod wheel;
+mod wheelgfx;
 
 use std::cell::RefCell;
 use std::os::windows::process::CommandExt;
@@ -40,6 +42,7 @@ const WM_JOB: u32 = WM_APP + 6;
 
 const TIMER_HIDE: usize = 1;
 const TIMER_DWELL: usize = 2;
+const TIMER_ANIM: usize = 3;
 const RUN_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
 
 // Estado que leen los hooks (deben ser rapidísimos, por eso son atómicos).
@@ -85,6 +88,11 @@ struct App {
     origin: (i32, i32),
     info: (String, String),
     theme: wheel::Theme,
+    // animación
+    hov: Vec<f32>,
+    open_t0: std::time::Instant,
+    mode_t0: std::time::Instant,
+    last: std::time::Instant,
 }
 
 thread_local! {
@@ -141,6 +149,8 @@ fn rebuild(a: &mut App) {
     a.slots = slots_top(a.mode, &a.files);
     a.hover = None;
     a.in_center = false;
+    a.hov.clear();
+    a.mode_t0 = std::time::Instant::now();
 }
 
 fn ellipsize(s: &str, max: usize) -> String {
@@ -196,9 +206,36 @@ fn redraw() {
         } else {
             small
         };
-        (a.wheel, a.origin, wheel::View { labels, hover: a.hover, caps, big, small, mode_idx, theme: a.theme })
+        // animación: resaltado suave, apertura con "pop" y giro al cambiar de modo
+        let now = std::time::Instant::now();
+        let dt = now.duration_since(a.last).as_secs_f32().min(0.05);
+        a.last = now;
+        if a.hov.len() != a.slots.len() {
+            a.hov = vec![0.0; a.slots.len()];
+        }
+        let f = 1.0 - (-dt * 20.0).exp();
+        let mut busy = false;
+        for (i, h) in a.hov.iter_mut().enumerate() {
+            let t = if a.hover == Some(i) { 1.0 } else { 0.0 };
+            *h += (t - *h) * f;
+            if (t - *h).abs() < 0.01 { *h = t } else { busy = true }
+        }
+        let open = (now.duration_since(a.open_t0).as_secs_f32() / 0.26).min(1.0);
+        let e = (now.duration_since(a.mode_t0).as_secs_f32() / 0.30).min(1.0);
+        busy |= open < 1.0 || e < 1.0;
+        let fade = wheelgfx::ease_out_cubic(e);
+        let icons = a.slots.iter().map(|s| wheelgfx::icon_for(a.parent.map_or(s.label, |p| p.label))).collect();
+        let view = wheel::View { labels, hover: a.hover, caps, big, small, mode_idx, theme: a.theme, icons, hov: a.hov.clone(), open, rot: (1.0 - fade) * 0.45, fade };
+        (a.wheel, a.origin, view, busy, a.main)
     });
-    if let Some((wnd, origin, view)) = snap {
+    if let Some((wnd, origin, view, busy, main)) = snap {
+        unsafe {
+            if busy {
+                SetTimer(main, TIMER_ANIM, 16, None);
+            } else {
+                let _ = KillTimer(main, TIMER_ANIM);
+            }
+        }
         // siempre por encima de cualquier otra ventana, también de las que se abrieron después
         unsafe {
             let _ = SetWindowPos(wnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
@@ -245,6 +282,7 @@ fn show_wheel_at(pt: POINT) {
             rebuild(a);
             a.info = describe(&a.files);
             a.origin = (x, y);
+            a.open_t0 = std::time::Instant::now();
             a.wheel
         });
         if let Some(wnd) = wnd {
@@ -278,6 +316,7 @@ fn hide_wheel() {
     }) {
         unsafe {
             let _ = KillTimer(main, TIMER_DWELL);
+            let _ = KillTimer(main, TIMER_ANIM);
             let _ = ShowWindow(wnd, SW_HIDE);
         }
     }
@@ -353,6 +392,8 @@ fn dwell_elapsed() {
                 a.parent = None;
                 a.slots = slots_top(a.mode, &a.files);
                 a.hover = None;
+                a.hov.clear();
+                a.mode_t0 = std::time::Instant::now();
                 return true;
             }
         } else if let Some(i) = a.hover {
@@ -361,6 +402,8 @@ fn dwell_elapsed() {
                     a.parent = Some(slot.action);
                     a.slots = slots_sub(slot.action);
                     a.hover = None;
+                    a.hov.clear();
+                    a.mode_t0 = std::time::Instant::now();
                     a.in_center = false;
                     return true;
                 }
@@ -622,6 +665,12 @@ unsafe fn main_proc_inner(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT
             if w.0 == TIMER_DWELL {
                 let _ = KillTimer(hwnd, TIMER_DWELL);
                 dwell_elapsed();
+            } else if w.0 == TIMER_ANIM {
+                if VISIBLE.load(Relaxed) {
+                    redraw();
+                } else {
+                    let _ = KillTimer(hwnd, TIMER_ANIM);
+                }
             } else {
                 let _ = KillTimer(hwnd, TIMER_HIDE);
                 if VISIBLE.load(Relaxed) {
@@ -823,7 +872,7 @@ unsafe fn run() -> Result<()> {
 
     let mode = Mode::Convert;
     APP.with(|a| {
-        *a.borrow_mut() = Some(App { main: main_wnd, wheel: wheel_wnd, icon, mode, files: vec![], slots: slots_top(mode, &[]), parent: None, hover: None, in_center: false, origin: (0, 0), info: (String::new(), String::new()), theme: make_theme() })
+        *a.borrow_mut() = Some(App { main: main_wnd, wheel: wheel_wnd, icon, mode, files: vec![], slots: slots_top(mode, &[]), parent: None, hover: None, in_center: false, origin: (0, 0), info: (String::new(), String::new()), theme: make_theme(), hov: vec![], open_t0: std::time::Instant::now(), mode_t0: std::time::Instant::now(), last: std::time::Instant::now() })
     });
 
     let target: IDropTarget = dropt::DropTarget.into();

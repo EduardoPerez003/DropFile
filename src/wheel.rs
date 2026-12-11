@@ -15,7 +15,7 @@ pub fn size(k: f32) -> i32 {
 }
 
 fn radii(k: f32) -> (f32, f32) {
-    (168.0 * k, 58.0 * k) // (exterior, interior)
+    (crate::wheelgfx::R_OUT * k + 6.0 * k, crate::wheelgfx::R_IN * k - 6.0 * k) // (exterior, interior)
 }
 
 #[derive(Clone, Copy)]
@@ -36,6 +36,13 @@ pub struct View {
     pub small: String,
     pub mode_idx: usize,
     pub theme: Theme,
+    /// nombre del icono de cada porción
+    pub icons: Vec<&'static str>,
+    /// resaltado animado 0..1 de cada porción
+    pub hov: Vec<f32>,
+    pub open: f32,
+    pub rot: f32,
+    pub fade: f32,
 }
 
 fn norm(a: f32) -> f32 {
@@ -127,9 +134,9 @@ unsafe fn draw_pass(dc: HDC, fonts: &[HFONT], items: &[Txt], half_w: i32, half_h
 }
 
 /// Mezcla un color liso por encima usando la máscara de texto (canal azul).
-fn composite(pixels: &mut [u32], mask: &[u32], color: (u32, u32, u32)) {
+fn composite(pixels: &mut [u32], mask: &[u32], color: (u32, u32, u32), alpha: f32) {
     for i in 0..pixels.len() {
-        let m = mask[i] & 0xFF;
+        let m = ((mask[i] & 0xFF) as f32 * alpha) as u32;
         if m == 0 {
             continue;
         }
@@ -149,92 +156,24 @@ unsafe fn present_inner(hwnd: HWND, origin: (i32, i32), view: &View) -> Result<(
     let th = view.theme;
     let k = th.k;
     let s = size(k);
-    let (r_out, r_in) = radii(k);
-    let r_disc = r_in - 8.0 * k;
-
     let screen = GetDC(None);
     let mem = CreateCompatibleDC(screen);
     let (bmp, px) = dib(mem, s, s)?;
     let old = SelectObject(mem, bmp);
     let pixels = std::slice::from_raw_parts_mut(px, (s * s) as usize);
 
-    // ---- paleta
-    let hover_rgb = th.accent.unwrap_or(if th.dark { (240, 240, 246) } else { (17, 17, 20) });
-    let hover_lum = 0.299 * hover_rgb.0 as f32 + 0.587 * hover_rgb.1 as f32 + 0.114 * hover_rgb.2 as f32;
-    let (base, grey, disc_col, text_c, muted_c) = if th.dark {
-        ((40.0, 40.0, 48.0), (64.0, 64.0, 76.0), (30.0, 30.0, 36.0), (232u32, 232u32, 238u32), (150u32, 152u32, 166u32))
-    } else {
-        ((251.0, 251.0, 253.0), (224.0, 226.0, 232.0), (255.0, 255.0, 255.0), (28, 28, 34), (118, 120, 132))
-    };
-    let hover_text = if hover_lum > 150.0 { (20u32, 20u32, 26u32) } else { (255, 255, 255) };
-    let hover_col = f3(hover_rgb);
-
-    // ---- forma
-    let c = s as f32 / 2.0;
+    use crate::wheelgfx as g;
+    let ke = g::open_scale(k, view.open);
+    let ga = g::open_alpha(view.open);
     let n = view.labels.len();
-    let step = if n > 0 { TAU / n as f32 } else { TAU };
-    for y in 0..s {
-        for x in 0..s {
-            let dx = x as f32 + 0.5 - c;
-            let dy = y as f32 + 0.5 - c;
-            let r = (dx * dx + dy * dy).sqrt();
-
-            let shadow = if r > r_out - 1.0 { 0.22 * clamp01(1.0 - (r - r_out) / (26.0 * k)).powi(2) } else { 0.0 };
-            let ring = clamp01(r_out - r + 0.5);
-            let mut col = base;
-            let mut alpha = 0.97;
-
-            if r >= r_in && n > 0 {
-                let t = (norm(dy.atan2(dx) + PI / 2.0) + step / 2.0) % TAU;
-                let idx = ((t / step) as usize).min(n - 1);
-                if view.hover == Some(idx) {
-                    col = hover_col;
-                }
-                if n > 1 {
-                    let within = t - idx as f32 * step;
-                    let d = within.min(step - within) * r;
-                    col = mix3(col, grey, 1.0 - clamp01(d - 0.8));
-                }
-            }
-            col = mix3(col, grey, clamp01(r - (r_out - 2.0)) * 0.9);
-
-            if r < r_disc + 1.0 {
-                let disc = clamp01(r_disc - r + 0.5);
-                let edge = clamp01(1.6 - (r_disc - r).abs());
-                let dc = mix3(disc_col, grey, edge * 0.9);
-                col = mix3(col, dc, disc.max(edge));
-                alpha = 0.98;
-            }
-
-            let a_ring = ring * alpha;
-            let a = a_ring + (1.0 - a_ring) * shadow;
-            let rr = (col.0 * a_ring) / a.max(0.0001);
-            let gg = (col.1 * a_ring) / a.max(0.0001);
-            let bb = (col.2 * a_ring) / a.max(0.0001);
-            pixels[(y * s + x) as usize] = if a <= 0.0 { 0 } else { pack(a, rr, gg, bb) };
-        }
-    }
-
-    // puntos de modo bajo el centro
-    for kdot in 0..3usize {
-        let (cx, cy) = (c + (kdot as f32 - 1.0) * 12.0 * k, c + 40.0 * k);
-        let colr = if kdot == view.mode_idx { f3((text_c.0 as u8, text_c.1 as u8, text_c.2 as u8)) } else if th.dark { (86.0, 88.0, 100.0) } else { (205.0, 207.0, 215.0) };
-        let rad = 2.6 * k;
-        for y in (cy as i32 - 5)..=(cy as i32 + 5) {
-            for x in (cx as i32 - 5)..=(cx as i32 + 5) {
-                let d = ((x as f32 + 0.5 - cx).powi(2) + (y as f32 + 0.5 - cy).powi(2)).sqrt();
-                let cov = clamp01(rad - d + 0.5);
-                if cov > 0.0 {
-                    let i = (y * s + x) as usize;
-                    let p = pixels[i];
-                    let (pa, pr, pg, pb) = (((p >> 24) & 255) as f32 / 255.0, ((p >> 16) & 255) as f32, ((p >> 8) & 255) as f32, (p & 255) as f32);
-                    let na = cov + pa * (1.0 - cov);
-                    let f = |new: f32, old: f32| new * cov + old * (1.0 - cov);
-                    pixels[i] = ((na * 255.0 + 0.5) as u32) << 24 | (f(colr.0, pr) as u32) << 16 | (f(colr.1, pg) as u32) << 8 | (f(colr.2, pb) as u32);
-                }
-            }
-        }
-    }
+    let subs: Vec<bool> = view.labels.iter().map(|l| l.1).collect();
+    g::render(
+        pixels,
+        s,
+        &g::Gfx { icons: &view.icons, subs: &subs, hov: &view.hov, dark: th.dark, accent: th.accent, k, snow: th.snow, open: view.open, rot: view.rot, fade: view.fade, mode_idx: view.mode_idx },
+    );
+    let pal = g::palette(th.dark, th.accent);
+    let c = s as f32 / 2.0;
 
     // ---- texto: máscara aparte (GDI no escribe alfa) y varias pasadas de color
     let mem2 = CreateCompatibleDC(screen);
@@ -243,50 +182,35 @@ unsafe fn present_inner(hwnd: HWND, origin: (i32, i32), view: &View) -> Result<(
     let mask = std::slice::from_raw_parts_mut(px2, (s * s) as usize);
     SetBkMode(mem2, TRANSPARENT);
     SetTextColor(mem2, COLORREF(0x00FF_FFFF));
-    let fonts = [make_font(15.0 * k, 600), make_font(10.0 * k, 600), make_font(20.0 * k, 600), make_font(11.0 * k, 400), make_font(16.0 * k, 400)];
-
-    let rm = (r_in + r_out) / 2.0 + 2.0 * k;
-    let pos = |i: usize| {
-        let a = -PI / 2.0 + i as f32 * step;
-        (c + rm * a.cos(), c + rm * a.sin())
-    };
+    let big_font = if view.big.chars().count() > 8 { 15.0 } else { 23.0 };
+    let fonts = [make_font(12.5 * ke, 600), make_font(9.5 * ke, 600), make_font(big_font * ke, 700), make_font(11.0 * ke, 400)];
 
     let mut dark_items = vec![];
     let mut grey_items = vec![];
     let mut white_items = vec![];
     for (i, (label, sub)) in view.labels.iter().enumerate() {
-        let (x, y) = pos(i);
-        let hot = view.hover == Some(i);
-        let dy = if *sub { -6.0 * k } else { 0.0 };
+        let (x, y) = g::slot_pos(i, n, view.rot, c, ke);
+        let (_, ly, dy) = g::slot_layout(*sub);
+        let hot = view.hov.get(i).copied().unwrap_or(0.0) > 0.5;
         let target = if hot { &mut white_items } else { &mut dark_items };
-        target.push(Txt { text: label.clone(), cx: x, cy: y + dy, font: 0 });
+        target.push(Txt { text: label.clone(), cx: x, cy: y + ly * ke, font: 0 });
         if *sub {
-            let t = Txt { text: "···".into(), cx: x, cy: y + 9.0 * k, font: 0 };
+            let t = Txt { text: "···".into(), cx: x, cy: y + dy * ke, font: 0 };
             if hot { white_items.push(t) } else { grey_items.push(t) }
         }
     }
-    dark_items.push(Txt { text: view.big.clone(), cx: c, cy: c - 4.0 * k, font: 2 });
-    grey_items.push(Txt { text: view.caps.to_uppercase(), cx: c, cy: c - 28.0 * k, font: 1 });
-    grey_items.push(Txt { text: view.small.clone(), cx: c, cy: c + 18.0 * k, font: 3 });
-    if th.snow {
-        let mut v: u32 = 777;
-        for _ in 0..12 {
-            v = v.wrapping_mul(1664525).wrapping_add(1013904223);
-            let ang = (v >> 8) as f32 / 16_777_216.0 * TAU;
-            v = v.wrapping_mul(1664525).wrapping_add(1013904223);
-            let rad = r_in + 10.0 * k + (v >> 8) as f32 / 16_777_216.0 * (r_out - r_in - 20.0 * k);
-            grey_items.push(Txt { text: "*".into(), cx: c + rad * ang.cos(), cy: c + rad * ang.sin(), font: 4 });
-        }
-    }
+    dark_items.push(Txt { text: view.big.clone(), cx: c, cy: c - 4.0 * ke, font: 2 });
+    grey_items.push(Txt { text: view.caps.to_uppercase(), cx: c, cy: c - 31.0 * ke, font: 1 });
+    grey_items.push(Txt { text: view.small.clone(), cx: c, cy: c + 21.0 * ke, font: 3 });
 
-    let (hw, hh) = ((64.0 * k) as i32, (12.0 * k).max(10.0) as i32);
-    for (items, color) in [(&dark_items, text_c), (&grey_items, muted_c), (&white_items, hover_text)] {
+    let (hw, hh) = ((64.0 * ke) as i32, (12.0 * ke).max(10.0) as i32);
+    for (items, color) in [(&dark_items, pal.text), (&grey_items, pal.muted), (&white_items, pal.hover_text)] {
         if items.is_empty() {
             continue;
         }
         std::ptr::write_bytes(px2, 0, (s * s) as usize);
         draw_pass(mem2, &fonts, items, hw, hh);
-        composite(pixels, mask, color);
+        composite(pixels, mask, color, ga * (0.35 + 0.65 * view.fade));
     }
     for f in fonts {
         let _ = DeleteObject(f);
