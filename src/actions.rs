@@ -1094,7 +1094,7 @@ fn move_to(files: &[PathBuf], folder: &str) -> R {
 // ------------------------------------------------------------------ partes que solo existen en Windows
 
 #[cfg(windows)]
-mod sys {
+pub mod sys {
     use super::err;
     use std::os::windows::process::CommandExt;
     use std::path::Path;
