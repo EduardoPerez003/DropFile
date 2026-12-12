@@ -13,7 +13,7 @@
   <img src="docs/en/demo.gif" width="640" alt="Dragging a file, tapping Shift and dropping it on PNG">
 </p>
 
-<p align="center">▶️ Watch the video: [with sound](docs/en/video-sonido.mp4) · [short version](docs/en/video-simple.mp4)</p>
+<p align="center">▶️ Watch the video: <a href="docs/en/video-sonido.mp4">with sound</a> · <a href="docs/en/video-simple.mp4">short version</a></p>
 
 ## Download
 

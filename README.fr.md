@@ -13,7 +13,7 @@
   <img src="docs/fr/demo.gif" width="640" alt="Glisser un fichier, appuyer sur Maj et le déposer sur PNG">
 </p>
 
-<p align="center">▶️ Regardez la vidéo : [avec son](docs/fr/video-sonido.mp4) · [version courte](docs/fr/video-simple.mp4)</p>
+<p align="center">▶️ Regardez la vidéo : <a href="docs/fr/video-sonido.mp4">avec son</a> · <a href="docs/fr/video-simple.mp4">version courte</a></p>
 
 ## Télécharger
 

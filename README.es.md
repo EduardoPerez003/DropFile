@@ -13,7 +13,7 @@
   <img src="docs/es/demo.gif" width="640" alt="Arrastrar un archivo, tocar Shift y soltarlo sobre PNG">
 </p>
 
-<p align="center">▶️ Mira el vídeo: [con sonido](docs/es/video-sonido.mp4) · [versión corta](docs/es/video-simple.mp4)</p>
+<p align="center">▶️ Mira el vídeo: <a href="docs/es/video-sonido.mp4">con sonido</a> · <a href="docs/es/video-simple.mp4">versión corta</a></p>
 
 ## Descargar
 
