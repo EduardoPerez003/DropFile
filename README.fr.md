@@ -10,8 +10,10 @@
 <p align="center"><a href="https://github.com/EduardoPerez003/DropFile/releases/latest"><b>Télécharger</b></a> · <a href="#comment-ça-marche">Comment ça marche</a> · <a href="#formats">Formats</a> · <a href="#base-et-premium">Base et Premium</a> · <a href="#besoin-daide">Aide</a></p>
 
 <p align="center">
-  <img src="docs/demo.gif" width="640" alt="Glisser un fichier, appuyer sur Maj et le déposer sur PNG">
+  <img src="docs/fr/demo.gif" width="640" alt="Glisser un fichier, appuyer sur Maj et le déposer sur PNG">
 </p>
+
+<p align="center">▶️ Regardez la vidéo : [avec son](docs/fr/video-sonido.mp4) · [version courte](docs/fr/video-simple.mp4)</p>
 
 ## Télécharger
 
@@ -38,7 +40,7 @@ Téléchargez `DropFile.exe` depuis la dernière version et lancez-le. Il n'y a 
 ### Trois modes, une seule roue
 
 <p align="center">
-  <img src="docs/modes.gif" width="640" alt="Les trois modes de la roue">
+  <img src="docs/fr/modes.gif" width="640" alt="Les trois modes de la roue">
 </p>
 
 | | |
@@ -50,7 +52,7 @@ Téléchargez `DropFile.exe` depuis la dernière version et lancez-le. Il n'y a 
 ## Formats
 
 <p align="center">
-  <img src="docs/formats.gif" width="640" alt="Formats">
+  <img src="docs/fr/formats.gif" width="640" alt="Formats">
 </p>
 
 | Type | Sortie | Extras |
@@ -67,7 +69,7 @@ Téléchargez `DropFile.exe` depuis la dernière version et lancez-le. Il n'y a 
 ### Personnalisez-la
 
 <p align="center">
-  <img src="docs/themes.gif" width="640" alt="Personnalisez-la">
+  <img src="docs/fr/themes.gif" width="640" alt="Personnalisez-la">
 </p>
 
 Ouvrez les **Paramètres** depuis l'icône de la zone de notification : thème (Système, Clair, Sombre et **Noir pur**, plus un thème de Noël), couleur d'accentuation de Windows, taille et touche de la roue, un éditeur pour masquer ou réorganiser les parts, notifications, démarrage avec Windows et langue (English, Español, Français).
@@ -77,7 +79,7 @@ Ouvrez les **Paramètres** depuis l'icône de la zone de notification : thème (
 Une application, deux éditions. Sans licence, DropFile fonctionne en **Base** (essai gratuit). Une clé valide dans *Paramètres → Licence* active **Premium** instantanément.
 
 <p align="center">
-  <img src="docs/license.gif" width="640" alt="Base et Premium">
+  <img src="docs/fr/license.gif" width="640" alt="Base et Premium">
 </p>
 
 | Fonction | Base | Premium |

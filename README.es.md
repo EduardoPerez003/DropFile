@@ -10,8 +10,10 @@
 <p align="center"><a href="https://github.com/EduardoPerez003/DropFile/releases/latest"><b>Descargar</b></a> · <a href="#cómo-funciona">Cómo funciona</a> · <a href="#formatos">Formatos</a> · <a href="#base-y-premium">Base y Premium</a> · <a href="#necesitas-ayuda">Ayuda</a></p>
 
 <p align="center">
-  <img src="docs/demo.gif" width="640" alt="Arrastrar un archivo, tocar Shift y soltarlo sobre PNG">
+  <img src="docs/es/demo.gif" width="640" alt="Arrastrar un archivo, tocar Shift y soltarlo sobre PNG">
 </p>
+
+<p align="center">▶️ Mira el vídeo: [con sonido](docs/es/video-sonido.mp4) · [versión corta](docs/es/video-simple.mp4)</p>
 
 ## Descargar
 
@@ -38,7 +40,7 @@ Descarga `DropFile.exe` de la última versión y ejecútalo. No hay nada que ins
 ### Tres modos, una sola rueda
 
 <p align="center">
-  <img src="docs/modes.gif" width="640" alt="Los tres modos de la rueda">
+  <img src="docs/es/modes.gif" width="640" alt="Los tres modos de la rueda">
 </p>
 
 | | |
@@ -50,7 +52,7 @@ Descarga `DropFile.exe` de la última versión y ejecútalo. No hay nada que ins
 ## Formatos
 
 <p align="center">
-  <img src="docs/formats.gif" width="640" alt="Formatos">
+  <img src="docs/es/formats.gif" width="640" alt="Formatos">
 </p>
 
 | Tipo | Salida | Extras |
@@ -67,7 +69,7 @@ Descarga `DropFile.exe` de la última versión y ejecútalo. No hay nada que ins
 ### Hazla tuya
 
 <p align="center">
-  <img src="docs/themes.gif" width="640" alt="Hazla tuya">
+  <img src="docs/es/themes.gif" width="640" alt="Hazla tuya">
 </p>
 
 Abre **Ajustes** desde el icono de la bandeja: tema (Sistema, Claro, Oscuro y **Superoscuro**, además de un aspecto navideño), color de énfasis de Windows, tamaño y tecla de la rueda, un editor para ocultar o reordenar porciones, avisos, inicio con Windows e idioma (English, Español, Français).
@@ -77,7 +79,7 @@ Abre **Ajustes** desde el icono de la bandeja: tema (Sistema, Claro, Oscuro y **
 Una app, dos ediciones. Sin licencia, DropFile funciona como **Base** (prueba gratuita). Una clave válida en *Ajustes → Licencia* activa **Premium** al instante.
 
 <p align="center">
-  <img src="docs/license.gif" width="640" alt="Base y Premium">
+  <img src="docs/es/license.gif" width="640" alt="Base y Premium">
 </p>
 
 | Función | Base | Premium |

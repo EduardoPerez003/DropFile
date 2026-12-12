@@ -10,8 +10,10 @@
 <p align="center"><a href="https://github.com/EduardoPerez003/DropFile/releases/latest"><b>Download</b></a> · <a href="#how-it-works">How it works</a> · <a href="#formats">Formats</a> · <a href="#base-and-premium">Base &amp; Premium</a> · <a href="#need-help">Help</a></p>
 
 <p align="center">
-  <img src="docs/demo.gif" width="640" alt="Dragging a file, tapping Shift and dropping it on PNG">
+  <img src="docs/en/demo.gif" width="640" alt="Dragging a file, tapping Shift and dropping it on PNG">
 </p>
+
+<p align="center">▶️ Watch the video: [with sound](docs/en/video-sonido.mp4) · [short version](docs/en/video-simple.mp4)</p>
 
 ## Download
 
@@ -38,7 +40,7 @@ Download `DropFile.exe` from the latest release and run it. There is nothing to 
 ### Three modes, one wheel
 
 <p align="center">
-  <img src="docs/modes.gif" width="640" alt="The three modes of the wheel">
+  <img src="docs/en/modes.gif" width="640" alt="The three modes of the wheel">
 </p>
 
 | | |
@@ -50,7 +52,7 @@ Download `DropFile.exe` from the latest release and run it. There is nothing to 
 ## Formats
 
 <p align="center">
-  <img src="docs/formats.gif" width="640" alt="Formats">
+  <img src="docs/en/formats.gif" width="640" alt="Formats">
 </p>
 
 | Type | Output | Extras |
@@ -67,7 +69,7 @@ Download `DropFile.exe` from the latest release and run it. There is nothing to 
 ### Make it yours
 
 <p align="center">
-  <img src="docs/themes.gif" width="640" alt="Make it yours">
+  <img src="docs/en/themes.gif" width="640" alt="Make it yours">
 </p>
 
 Open **Settings** from the tray icon: theme (System, Light, Dark and **Super dark**, plus a Christmas look), Windows accent color, wheel size and key, a layout editor to hide or reorder slices, notifications, start with Windows and language (English, Español, Français).
@@ -77,7 +79,7 @@ Open **Settings** from the tray icon: theme (System, Light, Dark and **Super dar
 One app, two editions. Without a license, DropFile runs as **Base** (free trial). A valid key in *Settings → License* unlocks **Premium** instantly.
 
 <p align="center">
-  <img src="docs/license.gif" width="640" alt="Base and Premium">
+  <img src="docs/en/license.gif" width="640" alt="Base and Premium">
 </p>
 
 | Feature | Base | Premium |
