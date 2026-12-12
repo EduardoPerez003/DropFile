@@ -1,8 +1,110 @@
-# DropFile
+<p align="center">
+  <img src="docs/logo.png" width="170" alt="DropFile icon">
+</p>
 
-Arrastra archivos, toca **Shift** y suéltalos sobre la rueda para convertirlos al instante.
-Vive en la bandeja del sistema y usa muy poca memoria (escrito en Rust, sin dependencias de .NET).
+<h1 align="center">DropFile</h1>
+<p align="center"><b>Drag. Tap Shift. Convert.</b><br>Convert, edit and manage files without opening any app: drag them onto a wheel that appears under your pointer. Light, local and private. For Windows 10 and 11.</p>
 
-**Autor:** Eduardo Perez
+<p align="center">🇬🇧 English · 🇪🇸 <a href="README.es.md">Español</a> · 🇫🇷 <a href="README.fr.md">Français</a></p>
 
-Para añadir acciones nuevas, mira `src/actions.rs`: una función y una línea en `ACTIONS`.
+<p align="center"><a href="https://github.com/EduardoPerez003/DropFile/releases/latest"><b>Download</b></a> · <a href="#how-it-works">How it works</a> · <a href="#formats">Formats</a> · <a href="#base-and-premium">Base &amp; Premium</a> · <a href="#need-help">Help</a></p>
+
+<p align="center">
+  <img src="docs/demo.gif" width="640" alt="Dragging a file, tapping Shift and dropping it on PNG">
+</p>
+
+## Download
+
+<p align="center">
+<a href="https://github.com/EduardoPerez003/DropFile/releases/latest"><b>⬇️ Download DropFile</b></a>
+&nbsp;·&nbsp;
+<a href="https://mail.google.com/mail/?view=cm&fs=1&to=epcz.2008@gmail.com&su=Purchase+DropFile+License&body=Hello,+my+name+is+%5BName%5D,+and+I+am+interested+in+purchasing+a+DropFile+license.%0A%0AHere+is+my+device+code:+%5BApp+device+code%5D%0A%0AThank+you!"><b>🔑 Acquire license</b></a>
+</p>
+
+Download `DropFile.exe` from the latest release and run it. There is nothing to install; it lives in the system tray.
+
+<sub>The app isn't code-signed yet, so if Windows says "Windows protected your PC", click **More info → Run anyway**.</sub>
+
+## How it works
+
+**1. Drag a file.** Pick up one or more files in Explorer or on the desktop and start dragging. DropFile waits quietly in the tray.
+
+**2. Tap Shift.** The wheel appears under your pointer. Tap the key again to switch mode: **Convert**, **Tools** or **Actions**.
+
+**3. Drop it on an option.** Release over the slice you want (PNG, PDF, MP3, Compress…). Slices with **···** open a submenu.
+
+**4. Done.** A card shows the result and a **Show** button; if you change your mind, **Undo** moves the new file to the Recycle Bin.
+
+### Three modes, one wheel
+
+<p align="center">
+  <img src="docs/modes.gif" width="640" alt="The three modes of the wheel">
+</p>
+
+| | |
+|---|---|
+| **Convert** | Change the format of photos, video, audio, PDFs, documents and archives. |
+| **Tools** | Compress, resize, rotate, black and white, strip metadata, merge, split… |
+| **Actions** | Reveal in Explorer, copy path, copy or move to a folder, open a terminal, set as wallpaper. |
+
+## Formats
+
+<p align="center">
+  <img src="docs/formats.gif" width="640" alt="Formats">
+</p>
+
+| Type | Output | Extras |
+|---|---|---|
+| **Photos** | PNG · JPG · WebP · GIF · BMP · TIFF | Also reads SVG, HEIC, AVIF and RAW |
+| **Video** | MP4 · WMV · GIF · extract audio | Compress video |
+| **Audio** | MP3 · M4A · WAV · WMA · FLAC | Compress · Mono / Stereo |
+| **PDF** | Merge · Split · Rotate · Compress | PDF → PNG · JPG · DOCX |
+| **Documents** | Word · Excel · PowerPoint → PDF | PDF → Word |
+| **Archives** | ZIP · TAR · TAR.GZ | Create, repack and extract |
+
+<sub>Word, Excel and PowerPoint to PDF use Microsoft Office or LibreOffice if installed; for `.docx` there is a text-only fallback. PDF → DOCX keeps the layout with Word and falls back to plain text without it. HEIC and AVIF need the Windows codecs.</sub>
+
+### Make it yours
+
+<p align="center">
+  <img src="docs/themes.gif" width="640" alt="Make it yours">
+</p>
+
+Open **Settings** from the tray icon: theme (System, Light, Dark and **Super dark**, plus a Christmas look), Windows accent color, wheel size and key, a layout editor to hide or reorder slices, notifications, start with Windows and language (English, Español, Français).
+
+## Base and Premium
+
+One app, two editions. Without a license, DropFile runs as **Base** (free trial). A valid key in *Settings → License* unlocks **Premium** instantly.
+
+<p align="center">
+  <img src="docs/license.gif" width="640" alt="Base and Premium">
+</p>
+
+| Feature | Base | Premium |
+|---|---|---|
+| Image conversions | 5 per day | Unlimited |
+| Actions mode (reveal, copy path, copy / move, terminal, wallpaper) | Yes | Yes |
+| PDF, video, audio and document conversions | No | Yes |
+| Archives (ZIP / TAR / TAR.GZ) and image tools | No | Yes |
+| Undo, notifications, themes and languages | Yes | Yes |
+
+**Getting a license:** open *Settings → License*, copy your machine code, send it to [epcz.2008@gmail.com](https://mail.google.com/mail/?view=cm&fs=1&to=epcz.2008@gmail.com&su=Purchase+DropFile+License&body=Hello,+my+name+is+%5BName%5D,+and+I+am+interested+in+purchasing+a+DropFile+license.%0A%0AHere+is+my+device+code:+%5BApp+device+code%5D%0A%0AThank+you!) and paste the key you receive. Keys are checked on your computer, with no internet connection. A license can be permanent or time-limited, and valid for one computer, up to ten, or any PC.
+
+**Private by design:** no account, no telemetry and no uploads. Every conversion happens on your computer.
+
+## Need help?
+
+- **Questions or something not working:** write to [epcz.2008@gmail.com](https://mail.google.com/mail/?view=cm&to=epcz.2008%40gmail.com).
+- **Bugs and ideas in public:** [open an issue](https://github.com/EduardoPerez003/DropFile/issues).
+
+## More apps
+
+Also by the author: [Shaker.IA](https://github.com/EduardoPerez003/Shaker.IA), ask any AI about anything on your screen.
+
+## Author
+
+Made by **Eduardo Perez** · [GitHub](https://github.com/EduardoPerez003) · [LinkedIn](https://es.linkedin.com/in/eduardo-perez-carrillo-727487395)
+
+## License
+
+This is a free trial version; for all features, contact the author at [epcz.2008@gmail.com](https://mail.google.com/mail/?view=cm&fs=1&to=epcz.2008@gmail.com&su=Purchase+DropFile+License&body=Hello,+my+name+is+%5BName%5D,+and+I+am+interested+in+purchasing+a+DropFile+license.%0A%0AHere+is+my+device+code:+%5BApp+device+code%5D%0A%0AThank+you!). Bypassing the Premium restrictions, or redistributing modified versions that do so, is not permitted.
