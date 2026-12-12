@@ -10,7 +10,10 @@
 <p align="center"><a href="https://github.com/EduardoPerez003/DropFile/releases/latest"><b>Download</b></a> · <a href="#how-it-works">How it works</a> · <a href="#formats">Formats</a> · <a href="#base-and-premium">Base &amp; Premium</a> · <a href="#need-help">Help</a></p>
 
 <p align="center">
-  <img src="docs/en/demo.gif" width="640" alt="Dragging a file, tapping Shift and dropping it on PNG">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/en/demo.gif">
+    <img src="docs/en/demo.gif" width="640" alt="Dragging a file, tapping Shift and dropping it on PNG">
+  </picture>
 </p>
 
 <p align="center">▶️ Watch the video: <a href="docs/en/video-sonido.mp4">with sound</a> · <a href="docs/en/video-simple.mp4">short version</a></p>
@@ -40,7 +43,10 @@ Download `DropFile.exe` from the latest release and run it. There is nothing to 
 ### Three modes, one wheel
 
 <p align="center">
-  <img src="docs/en/modes.gif" width="640" alt="The three modes of the wheel">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/en/modes.gif">
+    <img src="docs/en/modes.gif" width="640" alt="The three modes of the wheel">
+  </picture>
 </p>
 
 | | |
@@ -52,7 +58,10 @@ Download `DropFile.exe` from the latest release and run it. There is nothing to 
 ## Formats
 
 <p align="center">
-  <img src="docs/en/formats.gif" width="640" alt="Formats">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/en/formats.gif">
+    <img src="docs/en/formats.gif" width="640" alt="Formats">
+  </picture>
 </p>
 
 | Type | Output | Extras |
@@ -69,7 +78,10 @@ Download `DropFile.exe` from the latest release and run it. There is nothing to 
 ### Make it yours
 
 <p align="center">
-  <img src="docs/en/themes.gif" width="640" alt="Make it yours">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/en/themes.gif">
+    <img src="docs/en/themes.gif" width="640" alt="Make it yours">
+  </picture>
 </p>
 
 Open **Settings** from the tray icon: theme (System, Light, Dark and **Super dark**, plus a Christmas look), Windows accent color, wheel size and key, a layout editor to hide or reorder slices, notifications, start with Windows and language (English, Español, Français).
@@ -79,7 +91,10 @@ Open **Settings** from the tray icon: theme (System, Light, Dark and **Super dar
 One app, two editions. Without a license, DropFile runs as **Base** (free trial). A valid key in *Settings → License* unlocks **Premium** instantly.
 
 <p align="center">
-  <img src="docs/en/license.gif" width="640" alt="Base and Premium">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/en/license.gif">
+    <img src="docs/en/license.gif" width="640" alt="Base and Premium">
+  </picture>
 </p>
 
 | Feature | Base | Premium |

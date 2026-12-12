@@ -10,7 +10,10 @@
 <p align="center"><a href="https://github.com/EduardoPerez003/DropFile/releases/latest"><b>Télécharger</b></a> · <a href="#comment-ça-marche">Comment ça marche</a> · <a href="#formats">Formats</a> · <a href="#base-et-premium">Base et Premium</a> · <a href="#besoin-daide">Aide</a></p>
 
 <p align="center">
-  <img src="docs/fr/demo.gif" width="640" alt="Glisser un fichier, appuyer sur Maj et le déposer sur PNG">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/fr/demo.gif">
+    <img src="docs/fr/demo.gif" width="640" alt="Glisser un fichier, appuyer sur Maj et le déposer sur PNG">
+  </picture>
 </p>
 
 <p align="center">▶️ Regardez la vidéo : <a href="docs/fr/video-sonido.mp4">avec son</a> · <a href="docs/fr/video-simple.mp4">version courte</a></p>
@@ -40,7 +43,10 @@ Téléchargez `DropFile.exe` depuis la dernière version et lancez-le. Il n'y a 
 ### Trois modes, une seule roue
 
 <p align="center">
-  <img src="docs/fr/modes.gif" width="640" alt="Les trois modes de la roue">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/fr/modes.gif">
+    <img src="docs/fr/modes.gif" width="640" alt="Les trois modes de la roue">
+  </picture>
 </p>
 
 | | |
@@ -52,7 +58,10 @@ Téléchargez `DropFile.exe` depuis la dernière version et lancez-le. Il n'y a 
 ## Formats
 
 <p align="center">
-  <img src="docs/fr/formats.gif" width="640" alt="Formats">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/fr/formats.gif">
+    <img src="docs/fr/formats.gif" width="640" alt="Formats">
+  </picture>
 </p>
 
 | Type | Sortie | Extras |
@@ -69,7 +78,10 @@ Téléchargez `DropFile.exe` depuis la dernière version et lancez-le. Il n'y a 
 ### Personnalisez-la
 
 <p align="center">
-  <img src="docs/fr/themes.gif" width="640" alt="Personnalisez-la">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/fr/themes.gif">
+    <img src="docs/fr/themes.gif" width="640" alt="Personnalisez-la">
+  </picture>
 </p>
 
 Ouvrez les **Paramètres** depuis l'icône de la zone de notification : thème (Système, Clair, Sombre et **Noir pur**, plus un thème de Noël), couleur d'accentuation de Windows, taille et touche de la roue, un éditeur pour masquer ou réorganiser les parts, notifications, démarrage avec Windows et langue (English, Español, Français).
@@ -79,7 +91,10 @@ Ouvrez les **Paramètres** depuis l'icône de la zone de notification : thème (
 Une application, deux éditions. Sans licence, DropFile fonctionne en **Base** (essai gratuit). Une clé valide dans *Paramètres → Licence* active **Premium** instantanément.
 
 <p align="center">
-  <img src="docs/fr/license.gif" width="640" alt="Base et Premium">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/fr/license.gif">
+    <img src="docs/fr/license.gif" width="640" alt="Base et Premium">
+  </picture>
 </p>
 
 | Fonction | Base | Premium |
