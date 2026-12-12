@@ -6,6 +6,7 @@ mod actions;
 mod docxpdf;
 mod dropt;
 mod flyout;
+mod fr;
 mod icons;
 mod license;
 mod licensecore;
@@ -116,6 +117,7 @@ fn make_theme() -> wheel::Theme {
     let st = settings::get();
     wheel::Theme {
         dark: settings::is_dark(),
+        oled: settings::is_oled(),
         accent: if st.accent { Some(settings::system_accent()) } else { None },
         k: settings::SCALES[st.size.min(3) as usize],
         snow: st.christmas,

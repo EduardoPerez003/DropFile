@@ -78,8 +78,8 @@ fn parse(text: &str) -> Settings {
             "notify" => s.notify = b(),
             "reveal" => s.reveal = b(),
             "undo" => s.undo = b(),
-            "lang" => s.lang = n().min(2),
-            "theme" => s.theme = n().min(2),
+            "lang" => s.lang = n().min(3),
+            "theme" => s.theme = n().min(3),
             "accent" => s.accent = b(),
             "christmas" => s.christmas = b(),
             "size" => s.size = n().min(3),
@@ -152,9 +152,36 @@ pub fn is_es() -> bool {
     cell();
     match LANG.load(Relaxed) {
         1 => true,
-        2 => false,
+        2 | 3 => false,
         _ => sys_es(),
     }
+}
+
+fn is_fr() -> bool {
+    cell();
+    match LANG.load(Relaxed) {
+        3 => true,
+        0 => sys_lang("fr"),
+        _ => false,
+    }
+}
+
+fn sys_lang(prefix: &str) -> bool {
+    unsafe {
+        use windows::Win32::Globalization::GetUserDefaultLocaleName;
+        let mut buf = [0u16; 85];
+        let n = GetUserDefaultLocaleName(&mut buf);
+        n > 0 && String::from_utf16_lossy(&buf[..n as usize]).to_lowercase().starts_with(prefix)
+    }
+}
+
+fn lookup(s: &str) -> Option<&'static str> {
+    if is_fr() {
+        if let Some((_, f)) = crate::fr::FR.iter().find(|(es, _)| *es == s) {
+            return Some(f);
+        }
+    }
+    EN.iter().find(|(es, _)| *es == s).map(|(_, en)| *en)
 }
 
 /// Traduce un texto escrito en español al idioma elegido. Lo que no está en la tabla se devuelve igual.
@@ -162,7 +189,7 @@ pub fn tr(s: &'static str) -> &'static str {
     if is_es() {
         return s;
     }
-    EN.iter().find(|(es, _)| *es == s).map(|(_, en)| *en).unwrap_or(s)
+    lookup(s).unwrap_or(s)
 }
 
 /// Igual que `tr`, pero para textos que llegan en tiempo de ejecución.
@@ -170,7 +197,7 @@ pub fn tr_dyn(s: &str) -> String {
     if is_es() {
         return s.to_string();
     }
-    EN.iter().find(|(es, _)| *es == s).map(|(_, en)| en.to_string()).unwrap_or_else(|| s.to_string())
+    lookup(s).unwrap_or(s).to_string()
 }
 
 // ------------------------------------------------------------------ tema
@@ -194,10 +221,15 @@ pub fn system_dark() -> bool {
     }
 }
 
+/// Tema superoscuro: negro puro.
+pub fn is_oled() -> bool {
+    get().theme == 3
+}
+
 pub fn is_dark() -> bool {
     match get().theme {
         1 => false,
-        2 => true,
+        2 | 3 => true,
         _ => system_dark(),
     }
 }
@@ -320,6 +352,7 @@ const EN: &[(&str, &str)] = &[
     ("Sistema", "System"),
     ("Claro", "Light"),
     ("Oscuro", "Dark"),
+    ("Superoscuro", "Pure black"),
     ("Aspecto navideño", "Christmas look"),
     ("Nieve en la rueda y en las ventanas de DropFile.", "Snow on the wheel and on DropFile's windows."),
     ("Usar el color de énfasis de Windows", "Use Windows accent colour"),

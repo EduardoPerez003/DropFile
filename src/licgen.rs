@@ -14,16 +14,22 @@ use windows::core::{w, HSTRING, PCWSTR};
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::System::Time::TzSpecificLocalTimeToSystemTime;
 use windows::Win32::UI::HiDpi::GetDpiForSystem;
+use windows::Win32::UI::Input::KeyboardAndMouse::EnableWindow;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 const ID_GEN: usize = 101;
 const ID_COPY: usize = 102;
+const ID_ANY: usize = 103;
+const ID_EXP: usize = 104;
 
 static NAME: AtomicIsize = AtomicIsize::new(0);
 static CODE: AtomicIsize = AtomicIsize::new(0);
 static DAYS: AtomicIsize = AtomicIsize::new(0);
-static HOURS: AtomicIsize = AtomicIsize::new(0);
+static TIME: AtomicIsize = AtomicIsize::new(0);
+static ANY: AtomicIsize = AtomicIsize::new(0);
+static EXP: AtomicIsize = AtomicIsize::new(0);
 static OUT: AtomicIsize = AtomicIsize::new(0);
 static STATUS: AtomicIsize = AtomicIsize::new(0);
 
@@ -70,6 +76,33 @@ fn copy(text: &str) -> bool {
     c.wait().map(|s| s.success()).unwrap_or(false)
 }
 
+fn checked(w: HWND) -> bool {
+    unsafe { SendMessageW(w, 0x00F0 /* BM_GETCHECK */, WPARAM(0), LPARAM(0)).0 == 1 }
+}
+
+/// «AAAA-MM-DD» y «HH:MM» (hora de este PC) a segundos UTC.
+fn parse_expiry(date: &str, time: &str) -> Result<u32, String> {
+    let bad = || "Caducidad: usa AAAA-MM-DD y HH:MM (por ejemplo 2027-12-31 y 23:59).".to_string();
+    let n = |t: &str| t.trim().parse::<i64>().map_err(|_| bad());
+    let d: Vec<&str> = date.trim().split('-').collect();
+    let t: Vec<&str> = time.trim().split(':').collect();
+    if d.len() != 3 || t.len() != 2 {
+        return Err(bad());
+    }
+    let (y, mo, da, hh, mm) = (n(d[0])?, n(d[1])?, n(d[2])?, n(t[0])?, n(t[1])?);
+    if !(2000..=2100).contains(&y) || !(0..24).contains(&hh) || !(0..60).contains(&mm) || core::date(core::days_from_civil(y, mo, da) as u32) != format!("{y:04}-{mo:02}-{da:02}") {
+        return Err(bad());
+    }
+    let local = SYSTEMTIME { wYear: y as u16, wMonth: mo as u16, wDay: da as u16, wHour: hh as u16, wMinute: mm as u16, ..Default::default() };
+    let mut utc = SYSTEMTIME::default();
+    unsafe { TzSpecificLocalTimeToSystemTime(None, &local, &mut utc) }.map_err(|e| e.to_string())?;
+    let secs = core::days_from_civil(utc.wYear as i64, utc.wMonth as i64, utc.wDay as i64) * 86400 + utc.wHour as i64 * 3600 + utc.wMinute as i64 * 60;
+    if secs <= core::now() as i64 {
+        return Err("La fecha de caducidad ya pasó.".into());
+    }
+    u32::try_from(secs).map_err(|_| bad())
+}
+
 /// Lee los campos, firma y devuelve (clave, resumen).
 fn generate() -> Result<(String, String), String> {
     let key = load_key()?;
@@ -78,31 +111,28 @@ fn generate() -> Result<(String, String), String> {
         return Err("El nombre debe tener entre 1 y 60 caracteres.".into());
     }
     let mut machines: Vec<[u8; 8]> = vec![];
-    for tok in get(h(&CODE)).split(|c: char| c.is_whitespace() || c == ',' || c == ';').filter(|t| !t.is_empty()) {
-        let m = core::parse_code(tok).ok_or_else(|| format!("Código de equipo no válido: {tok} (formato XXXX-XXXX-XXXX-XXXX)."))?;
-        if !machines.contains(&m) {
-            machines.push(m);
+    if !checked(h(&ANY)) {
+        for tok in get(h(&CODE)).split(|c: char| c.is_whitespace() || c == ',' || c == ';').filter(|t| !t.is_empty()) {
+            let m = core::parse_code(tok).ok_or_else(|| format!("Código de equipo no válido: {tok} (formato XXXX-XXXX-XXXX-XXXX)."))?;
+            if !machines.contains(&m) {
+                machines.push(m);
+            }
+        }
+        if machines.is_empty() || machines.len() > core::MAX_MACHINES {
+            return Err(format!("Pon entre 1 y {} códigos de equipo (uno por línea) o marca «Sin ligar a equipos».", core::MAX_MACHINES));
         }
     }
-    if machines.is_empty() || machines.len() > core::MAX_MACHINES {
-        return Err(format!("Pon entre 1 y {} códigos de equipo (uno por línea).", core::MAX_MACHINES));
-    }
-    let num = |t: String, max: u32, what: &str| -> Result<u32, String> {
-        if t.is_empty() { Ok(0) } else { t.parse::<u32>().ok().filter(|n| *n <= max).ok_or_else(|| format!("{what}: número entre 0 y {max}.")) }
-    };
-    let (d, hr) = (num(get(h(&DAYS)), 36500, "Días")?, num(get(h(&HOURS)), 100000, "Horas")?);
-    let total = d as u64 * 86400 + hr as u64 * 3600;
-    let expires = if total == 0 { None } else { Some((core::now() as u64 + total).min(u32::MAX as u64 - 1) as u32) };
+    let expires = if checked(h(&EXP)) { Some(parse_expiry(&get(h(&DAYS)), &get(h(&TIME)))?) } else { None };
     let payload = core::payload(&name, expires, &machines);
     let text = core::to_text(&payload, &key.sign(&payload).to_bytes());
     let until = expires.map(core::datetime).unwrap_or_else(|| "para siempre".into());
-    let codes = machines.iter().map(|m| core::format_code(*m)).collect::<Vec<_>>().join(" ");
+    let codes = if machines.is_empty() { "cualquier PC".to_string() } else { machines.iter().map(|m| core::format_code(*m)).collect::<Vec<_>>().join(" ") };
     if let Ok(exe) = std::env::current_exe() {
         if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(exe.with_file_name("licencias-emitidas.txt")) {
             let _ = writeln!(f, "{} | {name} | {} | {until} | {text}", core::datetime(core::now()), codes);
         }
     }
-    Ok((text, format!("Licencia para {name} · {} equipo(s) · válida hasta: {until}", machines.len())))
+    Ok((text, format!("Licencia para {name} · {} · válida hasta: {until}", if machines.is_empty() { "cualquier PC".to_string() } else { format!("{} equipo(s)", machines.len()) })))
 }
 
 unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
@@ -119,6 +149,14 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LR
                         set(h(&OUT), "");
                         set(h(&STATUS), &e);
                     }
+                },
+                ID_ANY => unsafe {
+                    let _ = EnableWindow(h(&CODE), !checked(h(&ANY)));
+                },
+                ID_EXP => unsafe {
+                    let on = checked(h(&EXP));
+                    let _ = EnableWindow(h(&DAYS), on);
+                    let _ = EnableWindow(h(&TIME), on);
                 },
                 ID_COPY => {
                     let key = get(h(&OUT));
@@ -176,7 +214,7 @@ fn main() {
             ..Default::default()
         });
         let style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
-        let hwnd = CreateWindowExW(WINDOW_EX_STYLE(0), w!("DropFileLicgen"), w!("DropFile · Generador de licencias"), style, CW_USEDEFAULT, CW_USEDEFAULT, px(560), px(580), None, None, hinst, None).unwrap_or_default();
+        let hwnd = CreateWindowExW(WINDOW_EX_STYLE(0), w!("DropFileLicgen"), w!("DropFile · Generador de licencias"), style, CW_USEDEFAULT, CW_USEDEFAULT, px(580), px(640), None, None, hinst, None).unwrap_or_default();
         let font = CreateFontW(-px(16), 0, 0, 0, 400, 0, 0, 0, DEFAULT_CHARSET.0 as u32, OUT_DEFAULT_PRECIS.0 as u32, CLIP_DEFAULT_PRECIS.0 as u32, CLEARTYPE_QUALITY.0 as u32, 0, w!("Segoe UI"));
         let (edit, button, label) = (w!("EDIT"), w!("BUTTON"), w!("STATIC"));
         let (m, wd) = (px(20), px(520));
@@ -185,19 +223,26 @@ fn main() {
         let (auto, multi, ro) = (0x80u32, 0x4u32, 0x800u32);
         let client = WS_EX_CLIENTEDGE.0;
 
-        ctl(hwnd, font, label, "Nombre del cliente", 0, 0, (m, px(14), wd, px(20)), 0);
-        NAME.store(ctl(hwnd, font, edit, "", auto | ws_tab, client, (m, px(36), wd, eh), 0).0 as isize, Relaxed);
-        ctl(hwnd, font, label, "Códigos de equipo (hasta 10, uno por línea): XXXX-XXXX-XXXX-XXXX", 0, 0, (m, px(72), wd, px(20)), 0);
-        CODE.store(ctl(hwnd, font, edit, "", multi | ws_vscroll | 0x40 | 0x1000 | ws_tab, client, (m, px(94), wd, px(120)), 0).0 as isize, Relaxed);
-        ctl(hwnd, font, label, "Caduca a los: días", 0, 0, (m, px(224), px(150), px(20)), 0);
-        DAYS.store(ctl(hwnd, font, edit, "", auto | ws_tab | 0x2000, client, (m, px(246), px(90), eh), 0).0 as isize, Relaxed);
-        ctl(hwnd, font, label, "horas (vacío = para siempre)", 0, 0, (m + px(110), px(224), px(300), px(20)), 0);
-        HOURS.store(ctl(hwnd, font, edit, "", auto | ws_tab | 0x2000, client, (m + px(110), px(246), px(90), eh), 0).0 as isize, Relaxed);
-        ctl(hwnd, font, button, "Generar licencia", 0x1 | ws_tab, 0, (m + px(240), px(242), px(180), px(34)), ID_GEN);
-        ctl(hwnd, font, label, "Clave de licencia", 0, 0, (m, px(288), wd, px(20)), 0);
-        OUT.store(ctl(hwnd, font, edit, "", multi | ro | ws_vscroll | 0x40, client, (m, px(310), wd, px(80)), 0).0 as isize, Relaxed);
-        ctl(hwnd, font, button, "Copiar clave", ws_tab, 0, (m, px(398), px(140), px(32)), ID_COPY);
-        let st = ctl(hwnd, font, label, "", 0, 0, (m, px(440), wd, px(50)), 0);
+        ctl(hwnd, font, label, "Equipos permitidos: pega los códigos de equipo del cliente, UNO POR LÍNEA (de 1 a 10).", 0, 0, (m, px(10), wd, px(20)), 0);
+        ctl(hwnd, font, label, "El número de líneas es el número de equipos donde funcionará la clave.", 0, 0, (m, px(32), wd, px(20)), 0);
+        CODE.store(ctl(hwnd, font, edit, "", multi | ws_vscroll | 0x40 | 0x1000 | ws_tab, client, (m, px(58), wd, px(84)), 0).0 as isize, Relaxed);
+        ANY.store(ctl(hwnd, font, button, "Sin ligar a equipos: funciona en CUALQUIER PC (se puede compartir)", 0x3 | ws_tab, 0, (m, px(150), wd, px(22)), ID_ANY).0 as isize, Relaxed);
+        ctl(hwnd, font, label, "Cliente (nombre o correo):", 0, 0, (m, px(184), wd, px(20)), 0);
+        NAME.store(ctl(hwnd, font, edit, "", auto | ws_tab, client, (m, px(206), wd, eh), 0).0 as isize, Relaxed);
+        EXP.store(ctl(hwnd, font, button, "Caduca el (AAAA-MM-DD):", 0x3 | ws_tab, 0, (m, px(250), px(190), px(24)), ID_EXP).0 as isize, Relaxed);
+        let date = ctl(hwnd, font, edit, &core::date(core::today() + 365), auto | ws_tab, client, (m + px(196), px(247), px(110), eh), 0);
+        DAYS.store(date.0 as isize, Relaxed);
+        ctl(hwnd, font, label, "a las (HH:MM):", 0, 0, (m + px(322), px(251), px(100), px(20)), 0);
+        let time = ctl(hwnd, font, edit, "23:59", auto | ws_tab, client, (m + px(424), px(247), px(70), eh), 0);
+        TIME.store(time.0 as isize, Relaxed);
+        let _ = EnableWindow(date, false);
+        let _ = EnableWindow(time, false);
+        ctl(hwnd, font, label, "Sin marcar = permanente. La hora es la de ESTE PC (el programa del cliente la convierte a la suya).", 0, 0, (m, px(284), wd, px(20)), 0);
+        ctl(hwnd, font, button, "Generar clave", 0x1 | ws_tab, 0, (m, px(318), px(150), px(34)), ID_GEN);
+        ctl(hwnd, font, label, "Clave de licencia (entrégala al cliente):", 0, 0, (m, px(366), wd, px(20)), 0);
+        OUT.store(ctl(hwnd, font, edit, "", multi | ro | ws_vscroll | 0x40, client, (m, px(388), wd, px(80)), 0).0 as isize, Relaxed);
+        ctl(hwnd, font, button, "Copiar", ws_tab, 0, (m, px(478), px(110), px(32)), ID_COPY);
+        let st = ctl(hwnd, font, label, "", 0, 0, (m + px(124), px(484), wd - px(124), px(50)), 0);
         STATUS.store(st.0 as isize, Relaxed);
         if let Err(e) = load_key() {
             set(st, &e);

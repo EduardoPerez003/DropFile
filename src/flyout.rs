@@ -67,7 +67,9 @@ fn colorref(c: Rgb) -> COLORREF {
 }
 
 fn palette(dark: bool, accent: Rgb) -> Pal {
-    if dark {
+    if settings::is_oled() {
+        Pal { bg: (0, 0, 0), border: (32, 38, 56), text: (232, 238, 250), muted: (128, 140, 166), sel: (22, 28, 44), accent }
+    } else if dark {
         Pal { bg: (14, 22, 40), border: (40, 58, 92), text: (226, 236, 252), muted: (140, 156, 186), sel: (34, 54, 92), accent }
     } else {
         Pal { bg: (244, 249, 255), border: (200, 214, 238), text: (30, 40, 66), muted: (100, 118, 150), sel: (214, 228, 248), accent }

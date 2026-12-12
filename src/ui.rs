@@ -96,7 +96,9 @@ fn palette(dark: bool, st: &Settings) -> Pal {
     let accent = if st.accent { settings::system_accent() } else if dark { (79, 140, 255) } else { (52, 110, 230) };
     let lum = 0.299 * accent.0 as f32 + 0.587 * accent.1 as f32 + 0.114 * accent.2 as f32;
     let on_accent = if lum > 150.0 { (20, 20, 26) } else { (255, 255, 255) };
-    if dark {
+    if st.theme == 3 {
+        Pal { bg: (0, 0, 0), side: (5, 6, 10), card: (10, 12, 18), border: (32, 38, 56), text: (232, 238, 250), muted: (128, 140, 166), accent, on_accent, sel: (22, 28, 44) }
+    } else if dark {
         Pal { bg: (11, 17, 32), side: (14, 22, 40), card: (20, 30, 52), border: (40, 58, 92), text: (226, 236, 252), muted: (140, 156, 186), accent, on_accent, sel: (34, 54, 92) }
     } else {
         Pal { bg: (236, 243, 252), side: (226, 236, 250), card: (250, 253, 255), border: (200, 214, 238), text: (30, 40, 66), muted: (100, 118, 150), accent, on_accent, sel: (214, 228, 248) }
@@ -845,9 +847,9 @@ fn render(c: &mut Ctx, s: &Snap, st: &Settings) -> (i32, (f32, f32, f32, f32)) {
         }
         1 => {
             // idioma
-            let labels: Vec<String> = ["Windows", "Español", "English"].iter().map(|s| s.to_string()).collect();
+            let labels: Vec<String> = ["Windows", "Español", "English", "Français"].iter().map(|s| s.to_string()).collect();
             let r = c.row(x0, y, cw, &tr("Idioma"), &tr("Windows: el mismo idioma que Windows. DropFile habla español e inglés."), c.seg_width(&labels) + c.px(10.0), 0);
-            c.row_seg(&r, &labels, st.lang as usize, &[Cmd::Pick(P::Lang, 0), Cmd::Pick(P::Lang, 1), Cmd::Pick(P::Lang, 2)]);
+            c.row_seg(&r, &labels, st.lang as usize, &[Cmd::Pick(P::Lang, 0), Cmd::Pick(P::Lang, 1), Cmd::Pick(P::Lang, 2), Cmd::Pick(P::Lang, 3)]);
             y += r.bottom - r.top + c.px(8.0);
 
             // tema
@@ -856,9 +858,9 @@ fn render(c: &mut Ctx, s: &Snap, st: &Settings) -> (i32, (f32, f32, f32, f32)) {
             c.card(r);
             c.text(&tr("Tema"), rect(x0 + c.px(18.0), y + c.px(14.0), cw, c.px(22.0)), 0, c.p.text, ALIGN_L);
             c.text(&tr("Los cambios se aplican al instante a todo DropFile."), rect(x0 + c.px(18.0), y + c.px(37.0), cw, c.px(20.0)), 1, c.p.muted, ALIGN_L);
-            for i in 0..3u8 {
-                let (tw, th) = (c.px(140.0), c.px(88.0));
-                let tx = x0 + c.px(18.0) + i as i32 * (tw + c.px(16.0));
+            for i in 0..4u8 {
+                let (tw, th) = (c.px(118.0), c.px(88.0));
+                let tx = x0 + c.px(18.0) + i as i32 * (tw + c.px(12.0));
                 let ty = y + c.px(68.0);
                 let (light, darkc) = ((244, 244, 248), (27, 27, 33));
                 let rad = c.px(8.0) as f32;
@@ -878,6 +880,10 @@ fn render(c: &mut Ctx, s: &Snap, st: &Settings) -> (i32, (f32, f32, f32, f32)) {
                         c.buf.circle((tx + tw / 2) as f32, (ty + th / 2) as f32, c.px(16.0) as f32, (255, 255, 255), 1.0);
                         c.buf.circle((tx + tw / 2) as f32, (ty + th / 2) as f32, c.px(16.0) as f32, (30, 30, 36), 0.12);
                     }
+                    3 => {
+                        c.buf.rrect(tx as f32, ty as f32, tw as f32, th as f32, rad, (0, 0, 0), 1.0);
+                        c.buf.circle((tx + tw / 2) as f32, (ty + th / 2) as f32, c.px(16.0) as f32, (26, 30, 44), 1.0);
+                    }
                     _ => {
                         c.buf.rrect(tx as f32, ty as f32, tw as f32, th as f32, rad, darkc, 1.0);
                         c.buf.circle((tx + tw / 2) as f32, (ty + th / 2) as f32, c.px(16.0) as f32, (52, 52, 62), 1.0);
@@ -890,7 +896,7 @@ fn render(c: &mut Ctx, s: &Snap, st: &Settings) -> (i32, (f32, f32, f32, f32)) {
                 } else {
                     c.buf.rrect_border(tx as f32, ty as f32, tw as f32, th as f32, rad, 1.0, c.p.border, 1.0);
                 }
-                let name = [tr("Sistema"), tr("Claro"), tr("Oscuro")][i as usize];
+                let name = [tr("Sistema"), tr("Claro"), tr("Oscuro"), tr("Superoscuro")][i as usize];
                 c.text(name, rect(tx, ty + th + c.px(6.0), tw, c.px(22.0)), 3, c.p.text, DT_CENTER | DT_SINGLELINE);
                 c.add_hit(rr, Cmd::Pick(P::Theme, i));
             }
@@ -932,7 +938,7 @@ fn render(c: &mut Ctx, s: &Snap, st: &Settings) -> (i32, (f32, f32, f32, f32)) {
             let card_h = c.px(500.0);
             let card = rect(x0, y, cw, card_h);
             c.card(card);
-            let cats: Vec<String> = CATS.iter().map(|s| tr_dyn(s)).collect();
+            let cats: Vec<String> = CATS[..6].iter().map(|s| tr_dyn(s)).collect();
             let cat_cmds: Vec<Cmd> = (0..cats.len()).map(Cmd::Cat).collect();
             let tw = c.seg_width(&cats);
             c.seg(x0 + (cw - tw) / 2, y + c.px(14.0), &cats, s.cat, &cat_cmds);

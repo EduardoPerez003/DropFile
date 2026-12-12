@@ -105,14 +105,15 @@ pub fn verify(text: &str, machine: [u8; 8]) -> Result<Info, String> {
         2 => (u32::from_le_bytes([payload[1], payload[2], payload[3], payload[4]]).saturating_mul(86400), vec![&payload[5..13]], 13),
         3 => {
             let n = payload[5] as usize;
-            if n == 0 || n > MAX_MACHINES || payload.len() < 6 + 8 * n {
+            if n > MAX_MACHINES || payload.len() < 6 + 8 * n {
                 return Err(bad());
             }
             (u32::from_le_bytes([payload[1], payload[2], payload[3], payload[4]]), payload[6..6 + 8 * n].chunks(8).collect(), 6 + 8 * n)
         }
         _ => return Err(bad()),
     };
-    if !machines.iter().any(|m| **m == machine) {
+    // sin equipos = vale en cualquier PC
+    if !machines.is_empty() && !machines.iter().any(|m| **m == machine) {
         return Err("Esta licencia no es para este equipo".to_string());
     }
     let name = String::from_utf8(payload[name_at..].to_vec()).map_err(|_| bad())?;
@@ -123,6 +124,16 @@ pub fn verify(text: &str, machine: [u8; 8]) -> Result<Info, String> {
         }
     }
     Ok(Info { name, expires })
+}
+
+/// Días desde 1970 de una fecha (inversa de `date`).
+pub fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146_097 + doe - 719_468
 }
 
 /// AAAA-MM-DD HH:MM (UTC)

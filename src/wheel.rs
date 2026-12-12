@@ -21,6 +21,7 @@ fn radii(k: f32) -> (f32, f32) {
 #[derive(Clone, Copy)]
 pub struct Theme {
     pub dark: bool,
+    pub oled: bool,
     pub accent: Option<(u8, u8, u8)>,
     pub k: f32,
     pub snow: bool,
@@ -170,7 +171,7 @@ unsafe fn present_inner(hwnd: HWND, origin: (i32, i32), view: &View) -> Result<(
     g::render(
         pixels,
         s,
-        &g::Gfx { icons: &view.icons, subs: &subs, hov: &view.hov, dark: th.dark, accent: th.accent, k, snow: th.snow, open: view.open, rot: view.rot, fade: view.fade, mode_idx: view.mode_idx },
+        &g::Gfx { icons: &view.icons, subs: &subs, hov: &view.hov, dark: th.dark, oled: th.oled, accent: th.accent, k, snow: th.snow, open: view.open, rot: view.rot, fade: view.fade, mode_idx: view.mode_idx },
     );
     let pal = g::palette(th.dark, th.accent);
     let c = s as f32 / 2.0;

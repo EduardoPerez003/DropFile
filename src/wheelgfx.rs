@@ -11,6 +11,7 @@ pub struct Gfx<'a> {
     /// 0..1 por porción: cuánto está resaltada (animado)
     pub hov: &'a [f32],
     pub dark: bool,
+    pub oled: bool,
     pub accent: Option<(u8, u8, u8)>,
     pub k: f32,
     pub snow: bool,
@@ -120,7 +121,9 @@ pub fn render(pix: &mut [u32], s: i32, g: &Gfx) {
     let step = TAU / n.max(1) as f32;
     let pal = palette(g.dark, g.accent);
     let hov_col = hover_rgb(g.dark, g.accent);
-    let (base, base_a, disc_col, edge_col) = if g.dark {
+    let (base, base_a, disc_col, edge_col) = if g.oled {
+        ((5.0, 7.0, 12.0), 0.95, (0.0, 0.0, 0.0), (120.0, 150.0, 230.0))
+    } else if g.dark {
         ((20.0, 30.0, 52.0), 0.86, (11.0, 17.0, 32.0), (150.0, 200.0, 255.0))
     } else {
         ((244.0, 249.0, 255.0), 0.93, (255.0, 255.0, 255.0), (90.0, 130.0, 190.0))
@@ -166,7 +169,7 @@ pub fn render(pix: &mut [u32], s: i32, g: &Gfx) {
                 let cov = clamp01(d + 0.5);
                 if cov > 0.0 {
                     let grad = clamp01((r - r_in) / (r_out0 - r_in));
-                    let lit = if g.dark { mix(base, (34.0, 54.0, 92.0), grad * 0.9) } else { mix(base, (214.0, 228.0, 248.0), grad * 0.8) };
+                    let lit = if g.dark { mix(base, if g.oled { (20.0, 26.0, 42.0) } else { (34.0, 54.0, 92.0) }, grad * 0.9) } else { mix(base, (214.0, 228.0, 248.0), grad * 0.8) };
                     let hv = mix(hov_col, (255.0, 255.0, 255.0), 0.22 * (1.0 - grad));
                     let col = mix(lit, hv, h);
                     let edge = clamp01(1.5 - d) * (0.13 + 0.10 * (1.0 - grad));
