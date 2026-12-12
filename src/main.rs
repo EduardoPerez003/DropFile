@@ -44,6 +44,7 @@ const WM_JOB: u32 = WM_APP + 6;
 const TIMER_HIDE: usize = 1;
 const TIMER_DWELL: usize = 2;
 const TIMER_ANIM: usize = 3;
+const TIMER_LIC: usize = 4;
 const RUN_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
 
 // Estado que leen los hooks (deben ser rapidísimos, por eso son atómicos).
@@ -667,6 +668,8 @@ unsafe fn main_proc_inner(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT
             if w.0 == TIMER_DWELL {
                 let _ = KillTimer(hwnd, TIMER_DWELL);
                 dwell_elapsed();
+            } else if w.0 == TIMER_LIC {
+                license::check_expiry();
             } else if w.0 == TIMER_ANIM {
                 if VISIBLE.load(Relaxed) {
                     redraw();
@@ -862,6 +865,8 @@ unsafe fn run() -> Result<()> {
         None,
     )?;
     MAIN.store(h2i(main_wnd), Relaxed);
+    license::check_expiry();
+    SetTimer(main_wnd, TIMER_LIC, 30_000, None);
 
     // Icono incrustado en el .exe (assets/dropfile.ico); si faltara, uno dibujado en código.
     let icon = LoadIconW(hinst, PCWSTR(1usize as *const u16)).unwrap_or_else(|_| wheel::make_icon());

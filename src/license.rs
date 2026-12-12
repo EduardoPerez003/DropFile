@@ -56,7 +56,35 @@ fn info() -> Option<core::Info> {
 }
 
 fn recompute() {
-    PREMIUM.store(info().is_some(), Relaxed);
+    let ok = info().is_some();
+    PREMIUM.store(ok, Relaxed);
+    if ok {
+        WARNED.store(false, Relaxed);
+    }
+}
+
+static WARNED: AtomicBool = AtomicBool::new(false);
+
+/// Si la licencia ha caducado: quita lo premium y avisa con una ventana (una vez por caducidad).
+pub fn check_expiry() {
+    let text = settings::get().license;
+    if text.is_empty() {
+        return;
+    }
+    let expired = core::verify(&text, machine()).err().is_some_and(|e| e.starts_with("La licencia caducó"));
+    recompute();
+    if expired && !WARNED.swap(true, Relaxed) {
+        let msg = t(
+            "Tu licencia de DropFile ha caducado. Las funciones premium quedan bloqueadas y las conversiones gratuitas se limitan a 5 al día. Pide una licencia nueva en Ajustes → Licencia.",
+            "Your DropFile license has expired. Premium features are now locked and free conversions are limited to 5 per day. Get a new license in Settings → License.",
+        );
+        let title = t("Licencia caducada", "License expired");
+        // en otro hilo para no bloquear la rueda ni el arrastre mientras la ventana está abierta
+        std::thread::spawn(move || unsafe {
+            use windows::Win32::UI::WindowsAndMessaging::*;
+            MessageBoxW(None, &windows::core::HSTRING::from(msg), &windows::core::HSTRING::from(title), MB_OK | MB_ICONWARNING | MB_TOPMOST | MB_SETFOREGROUND);
+        });
+    }
 }
 
 /// (titular, detalle) para la cabecera del apartado.
