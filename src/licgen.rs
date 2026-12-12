@@ -23,6 +23,7 @@ const ID_COPY: usize = 102;
 static NAME: AtomicIsize = AtomicIsize::new(0);
 static CODE: AtomicIsize = AtomicIsize::new(0);
 static DAYS: AtomicIsize = AtomicIsize::new(0);
+static HOURS: AtomicIsize = AtomicIsize::new(0);
 static OUT: AtomicIsize = AtomicIsize::new(0);
 static STATUS: AtomicIsize = AtomicIsize::new(0);
 
@@ -76,25 +77,32 @@ fn generate() -> Result<(String, String), String> {
     if name.is_empty() || name.len() > 60 {
         return Err("El nombre debe tener entre 1 y 60 caracteres.".into());
     }
-    let machine = core::parse_code(&get(h(&CODE))).ok_or("El código de equipo no es válido (formato XXXX-XXXX-XXXX-XXXX).")?;
-    let days = get(h(&DAYS));
-    let expires = if days.is_empty() {
-        None
-    } else {
-        match days.parse::<u32>() {
-            Ok(n @ 1..=36500) => Some(core::today() + n),
-            _ => return Err("Los días deben ser un número entre 1 y 36500 (o vacío = para siempre).".into()),
-        }
-    };
-    let payload = core::payload(&name, expires, machine);
-    let text = core::to_text(&payload, &key.sign(&payload).to_bytes());
-    let until = expires.map(core::date).unwrap_or_else(|| "para siempre".into());
-    if let Ok(exe) = std::env::current_exe() {
-        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(exe.with_file_name("licencias-emitidas.txt")) {
-            let _ = writeln!(f, "{} | {name} | {} | {until} | {text}", core::date(core::today()), core::format_code(machine));
+    let mut machines: Vec<[u8; 8]> = vec![];
+    for tok in get(h(&CODE)).split(|c: char| c.is_whitespace() || c == ',' || c == ';').filter(|t| !t.is_empty()) {
+        let m = core::parse_code(tok).ok_or_else(|| format!("Código de equipo no válido: {tok} (formato XXXX-XXXX-XXXX-XXXX)."))?;
+        if !machines.contains(&m) {
+            machines.push(m);
         }
     }
-    Ok((text, format!("Licencia para {name} · equipo {} · válida: {until}", core::format_code(machine))))
+    if machines.is_empty() || machines.len() > core::MAX_MACHINES {
+        return Err(format!("Pon entre 1 y {} códigos de equipo (uno por línea).", core::MAX_MACHINES));
+    }
+    let num = |t: String, max: u32, what: &str| -> Result<u32, String> {
+        if t.is_empty() { Ok(0) } else { t.parse::<u32>().ok().filter(|n| *n <= max).ok_or_else(|| format!("{what}: número entre 0 y {max}.")) }
+    };
+    let (d, hr) = (num(get(h(&DAYS)), 36500, "Días")?, num(get(h(&HOURS)), 100000, "Horas")?);
+    let total = d as u64 * 86400 + hr as u64 * 3600;
+    let expires = if total == 0 { None } else { Some((core::now() as u64 + total).min(u32::MAX as u64 - 1) as u32) };
+    let payload = core::payload(&name, expires, &machines);
+    let text = core::to_text(&payload, &key.sign(&payload).to_bytes());
+    let until = expires.map(core::datetime).unwrap_or_else(|| "para siempre".into());
+    let codes = machines.iter().map(|m| core::format_code(*m)).collect::<Vec<_>>().join(" ");
+    if let Ok(exe) = std::env::current_exe() {
+        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(exe.with_file_name("licencias-emitidas.txt")) {
+            let _ = writeln!(f, "{} | {name} | {} | {until} | {text}", core::datetime(core::now()), codes);
+        }
+    }
+    Ok((text, format!("Licencia para {name} · {} equipo(s) · válida hasta: {until}", machines.len())))
 }
 
 unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
@@ -168,7 +176,7 @@ fn main() {
             ..Default::default()
         });
         let style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
-        let hwnd = CreateWindowExW(WINDOW_EX_STYLE(0), w!("DropFileLicgen"), w!("DropFile · Generador de licencias"), style, CW_USEDEFAULT, CW_USEDEFAULT, px(560), px(520), None, None, hinst, None).unwrap_or_default();
+        let hwnd = CreateWindowExW(WINDOW_EX_STYLE(0), w!("DropFileLicgen"), w!("DropFile · Generador de licencias"), style, CW_USEDEFAULT, CW_USEDEFAULT, px(560), px(580), None, None, hinst, None).unwrap_or_default();
         let font = CreateFontW(-px(16), 0, 0, 0, 400, 0, 0, 0, DEFAULT_CHARSET.0 as u32, OUT_DEFAULT_PRECIS.0 as u32, CLIP_DEFAULT_PRECIS.0 as u32, CLEARTYPE_QUALITY.0 as u32, 0, w!("Segoe UI"));
         let (edit, button, label) = (w!("EDIT"), w!("BUTTON"), w!("STATIC"));
         let (m, wd) = (px(20), px(520));
@@ -177,17 +185,19 @@ fn main() {
         let (auto, multi, ro) = (0x80u32, 0x4u32, 0x800u32);
         let client = WS_EX_CLIENTEDGE.0;
 
-        ctl(hwnd, font, label, "Nombre del cliente", 0, 0, (m, px(16), wd, px(20)), 0);
-        NAME.store(ctl(hwnd, font, edit, "", auto | ws_tab, client, (m, px(38), wd, eh), 0).0 as isize, Relaxed);
-        ctl(hwnd, font, label, "Código de equipo del cliente (XXXX-XXXX-XXXX-XXXX)", 0, 0, (m, px(78), wd, px(20)), 0);
-        CODE.store(ctl(hwnd, font, edit, "", auto | ws_tab, client, (m, px(100), wd, eh), 0).0 as isize, Relaxed);
-        ctl(hwnd, font, label, "Días de validez (vacío = para siempre)", 0, 0, (m, px(140), wd, px(20)), 0);
-        DAYS.store(ctl(hwnd, font, edit, "", auto | ws_tab | 0x2000 /* ES_NUMBER */, client, (m, px(162), px(140), eh), 0).0 as isize, Relaxed);
-        ctl(hwnd, font, button, "Generar licencia", 0x1 /* BS_DEFPUSHBUTTON */ | ws_tab, 0, (m, px(206), px(180), px(34)), ID_GEN);
-        ctl(hwnd, font, label, "Clave de licencia", 0, 0, (m, px(256), wd, px(20)), 0);
-        OUT.store(ctl(hwnd, font, edit, "", multi | ro | ws_vscroll | 0x40 /* ES_AUTOVSCROLL */, client, (m, px(278), wd, px(80)), 0).0 as isize, Relaxed);
-        ctl(hwnd, font, button, "Copiar clave", ws_tab, 0, (m, px(366), px(140), px(32)), ID_COPY);
-        let st = ctl(hwnd, font, label, "", 0, 0, (m, px(412), wd, px(60)), 0);
+        ctl(hwnd, font, label, "Nombre del cliente", 0, 0, (m, px(14), wd, px(20)), 0);
+        NAME.store(ctl(hwnd, font, edit, "", auto | ws_tab, client, (m, px(36), wd, eh), 0).0 as isize, Relaxed);
+        ctl(hwnd, font, label, "Códigos de equipo (hasta 10, uno por línea): XXXX-XXXX-XXXX-XXXX", 0, 0, (m, px(72), wd, px(20)), 0);
+        CODE.store(ctl(hwnd, font, edit, "", multi | ws_vscroll | 0x40 | 0x1000 | ws_tab, client, (m, px(94), wd, px(120)), 0).0 as isize, Relaxed);
+        ctl(hwnd, font, label, "Caduca a los: días", 0, 0, (m, px(224), px(150), px(20)), 0);
+        DAYS.store(ctl(hwnd, font, edit, "", auto | ws_tab | 0x2000, client, (m, px(246), px(90), eh), 0).0 as isize, Relaxed);
+        ctl(hwnd, font, label, "horas (vacío = para siempre)", 0, 0, (m + px(110), px(224), px(300), px(20)), 0);
+        HOURS.store(ctl(hwnd, font, edit, "", auto | ws_tab | 0x2000, client, (m + px(110), px(246), px(90), eh), 0).0 as isize, Relaxed);
+        ctl(hwnd, font, button, "Generar licencia", 0x1 | ws_tab, 0, (m + px(240), px(242), px(180), px(34)), ID_GEN);
+        ctl(hwnd, font, label, "Clave de licencia", 0, 0, (m, px(288), wd, px(20)), 0);
+        OUT.store(ctl(hwnd, font, edit, "", multi | ro | ws_vscroll | 0x40, client, (m, px(310), wd, px(80)), 0).0 as isize, Relaxed);
+        ctl(hwnd, font, button, "Copiar clave", ws_tab, 0, (m, px(398), px(140), px(32)), ID_COPY);
+        let st = ctl(hwnd, font, label, "", 0, 0, (m, px(440), wd, px(50)), 0);
         STATUS.store(st.0 as isize, Relaxed);
         if let Err(e) = load_key() {
             set(st, &e);

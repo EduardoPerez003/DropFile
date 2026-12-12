@@ -63,7 +63,7 @@ fn recompute() {
 pub fn status() -> (String, String) {
     match info() {
         Some(i) => {
-            let until = i.expires.map(|d| t(&format!("caduca el {}", core::date(d)), &format!("expires {}", core::date(d)))).unwrap_or_else(|| t("sin caducidad", "never expires"));
+            let until = i.expires.map(|d| t(&format!("caduca el {}", core::datetime(d)), &format!("expires {}", core::datetime(d)))).unwrap_or_else(|| t("sin caducidad", "never expires"));
             (t("Edición Premium activa", "Premium edition active"), t(&format!("Licenciada a {} · {until}", i.name), &format!("Licensed to {} · {until}", i.name)))
         }
         None => (

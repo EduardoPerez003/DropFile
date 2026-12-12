@@ -7,7 +7,7 @@ pub const PUBLIC_KEY: [u8; 32] = [0xd5, 0xae, 0xba, 0x6a, 0x48, 0xac, 0x53, 0x1a
 
 pub struct Info {
     pub name: String,
-    /// Día (días desde 1970) en que caduca; None = para siempre.
+    /// Segundo (UTC, desde 1970) en que caduca; None = para siempre.
     pub expires: Option<u32>,
 }
 
@@ -17,11 +17,20 @@ pub fn today() -> u32 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| (d.as_secs() / 86400) as u32).unwrap_or(0)
 }
 
-/// Datos que se firman: versión, caducidad y nombre.
-pub fn payload(name: &str, expires: Option<u32>, machine: [u8; 8]) -> Vec<u8> {
-    let mut p = vec![2u8];
+pub fn now() -> u32 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as u32).unwrap_or(0)
+}
+
+pub const MAX_MACHINES: usize = 10;
+
+/// Datos que se firman: versión 3, caducidad (segundos), nº de equipos, equipos y nombre.
+pub fn payload(name: &str, expires: Option<u32>, machines: &[[u8; 8]]) -> Vec<u8> {
+    let mut p = vec![3u8];
     p.extend_from_slice(&expires.unwrap_or(0).to_le_bytes());
-    p.extend_from_slice(&machine);
+    p.push(machines.len() as u8);
+    for m in machines {
+        p.extend_from_slice(m);
+    }
     p.extend_from_slice(name.as_bytes());
     p
 }
@@ -92,21 +101,33 @@ pub fn verify(text: &str, machine: [u8; 8]) -> Result<Info, String> {
     let sig = Signature::from_slice(sig).map_err(|_| bad())?;
     let key = VerifyingKey::from_bytes(&PUBLIC_KEY).map_err(|_| bad())?;
     key.verify(payload, &sig).map_err(|_| bad())?;
-    if payload[0] != 2 {
-        return Err(bad());
+    let (secs, machines, name_at) = match payload[0] {
+        2 => (u32::from_le_bytes([payload[1], payload[2], payload[3], payload[4]]).saturating_mul(86400), vec![&payload[5..13]], 13),
+        3 => {
+            let n = payload[5] as usize;
+            if n == 0 || n > MAX_MACHINES || payload.len() < 6 + 8 * n {
+                return Err(bad());
+            }
+            (u32::from_le_bytes([payload[1], payload[2], payload[3], payload[4]]), payload[6..6 + 8 * n].chunks(8).collect(), 6 + 8 * n)
+        }
+        _ => return Err(bad()),
+    };
+    if !machines.iter().any(|m| **m == machine) {
+        return Err("Esta licencia no es para este equipo".to_string());
     }
-    if payload[5..13] != machine {
-        return Err("Esta licencia es de otro equipo".to_string());
-    }
-    let days = u32::from_le_bytes([payload[1], payload[2], payload[3], payload[4]]);
-    let name = String::from_utf8(payload[13..].to_vec()).map_err(|_| bad())?;
-    let expires = (days != 0).then_some(days);
-    if let Some(d) = expires {
-        if d < today() {
-            return Err(format!("La licencia caducó el {}", date(d)));
+    let name = String::from_utf8(payload[name_at..].to_vec()).map_err(|_| bad())?;
+    let expires = (secs != 0).then_some(secs);
+    if let Some(t) = expires {
+        if t < now() {
+            return Err(format!("La licencia caducó el {}", datetime(t)));
         }
     }
     Ok(Info { name, expires })
+}
+
+/// AAAA-MM-DD HH:MM (UTC)
+pub fn datetime(secs: u32) -> String {
+    format!("{} {:02}:{:02} UTC", date(secs / 86400), secs % 86400 / 3600, secs % 3600 / 60)
 }
 
 /// AAAA-MM-DD

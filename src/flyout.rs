@@ -68,9 +68,9 @@ fn colorref(c: Rgb) -> COLORREF {
 
 fn palette(dark: bool, accent: Rgb) -> Pal {
     if dark {
-        Pal { bg: (33, 33, 40), border: (64, 64, 78), text: (236, 236, 242), muted: (150, 150, 164), sel: (54, 54, 68), accent }
+        Pal { bg: (14, 22, 40), border: (40, 58, 92), text: (226, 236, 252), muted: (140, 156, 186), sel: (34, 54, 92), accent }
     } else {
-        Pal { bg: (252, 252, 254), border: (218, 218, 228), text: (24, 24, 30), muted: (108, 108, 122), sel: (232, 232, 242), accent }
+        Pal { bg: (244, 249, 255), border: (200, 214, 238), text: (30, 40, 66), muted: (100, 118, 150), sel: (214, 228, 248), accent }
     }
 }
 
@@ -133,7 +133,7 @@ pub fn show(icon: HICON, paused: bool, at: POINT) {
         };
         let fonts = vec![mk(16.0, 700), mk(13.0, 400), mk(15.0, 400), mk(14.0, 600)];
         let st = settings::get();
-        let accent = if st.accent { settings::system_accent() } else { (185, 176, 236) };
+        let accent = if st.accent { settings::system_accent() } else { (79, 140, 255) };
         FLY.with(|f| {
             *f.borrow_mut() = Some(Fly { hwnd, icon, paused, hover: None, k, fonts, dark: settings::is_dark(), accent });
         });
@@ -272,7 +272,7 @@ unsafe fn render(buf: &mut Buf, dc: HDC, p: &Pal, icon: HICON, paused: bool, hov
             continue;
         };
         if hover == Some(i) {
-            buf.rrect(px(6.0) as f32, top as f32 + 1.0, (w - px(12.0)) as f32, rh as f32 - 2.0, px(7.0) as f32, p.sel, 1.0);
+            buf.rrect(px(6.0) as f32, top as f32 + 1.0, (w - px(12.0)) as f32, rh as f32 - 2.0, px(11.0) as f32, p.sel, 1.0);
         }
         let (ix, iy) = (px(30.0) as f32, (top + rh / 2) as f32);
         glyph(buf, dc, fonts, *cmd, ix, iy, k, p, paused);

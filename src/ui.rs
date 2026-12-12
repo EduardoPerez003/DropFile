@@ -93,13 +93,13 @@ struct Pal {
 }
 
 fn palette(dark: bool, st: &Settings) -> Pal {
-    let accent = if st.accent { settings::system_accent() } else if dark { (185, 176, 236) } else { (92, 84, 190) };
+    let accent = if st.accent { settings::system_accent() } else if dark { (79, 140, 255) } else { (52, 110, 230) };
     let lum = 0.299 * accent.0 as f32 + 0.587 * accent.1 as f32 + 0.114 * accent.2 as f32;
     let on_accent = if lum > 150.0 { (20, 20, 26) } else { (255, 255, 255) };
     if dark {
-        Pal { bg: (27, 27, 33), side: (33, 33, 40), card: (37, 37, 45), border: (58, 58, 70), text: (236, 236, 242), muted: (150, 150, 164), accent, on_accent, sel: (52, 52, 66) }
+        Pal { bg: (11, 17, 32), side: (14, 22, 40), card: (20, 30, 52), border: (40, 58, 92), text: (226, 236, 252), muted: (140, 156, 186), accent, on_accent, sel: (34, 54, 92) }
     } else {
-        Pal { bg: (244, 244, 248), side: (236, 236, 242), card: (255, 255, 255), border: (222, 222, 230), text: (24, 24, 30), muted: (108, 108, 122), accent, on_accent, sel: (226, 226, 238) }
+        Pal { bg: (236, 243, 252), side: (226, 236, 250), card: (250, 253, 255), border: (200, 214, 238), text: (30, 40, 66), muted: (100, 118, 150), accent, on_accent, sel: (214, 228, 248) }
     }
 }
 
@@ -643,7 +643,7 @@ impl<'a> Ctx<'a> {
 
     fn card(&mut self, r: RECT) {
         let (x, y, w, h) = (r.left as f32, r.top as f32, (r.right - r.left) as f32, (r.bottom - r.top) as f32);
-        let rad = self.px(8.0) as f32;
+        let rad = self.px(14.0) as f32;
         self.buf.rrect(x, y, w, h, rad, self.p.card, 1.0);
         self.buf.rrect_border(x, y, w, h, rad, 1.0, self.p.border, 1.0);
     }
@@ -692,16 +692,16 @@ impl<'a> Ctx<'a> {
     fn seg(&mut self, x: i32, y: i32, labels: &[String], selected: usize, cmds: &[Cmd]) {
         let h = self.px(34.0);
         let total = self.seg_width(labels);
-        self.buf.rrect(x as f32, y as f32, total as f32, h as f32, self.px(8.0) as f32, self.p.bg, if self.dark { 0.55 } else { 0.5 });
-        self.buf.rrect_border(x as f32, y as f32, total as f32, h as f32, self.px(8.0) as f32, 1.0, self.p.border, 1.0);
+        self.buf.rrect(x as f32, y as f32, total as f32, h as f32, self.px(14.0) as f32, self.p.bg, if self.dark { 0.55 } else { 0.5 });
+        self.buf.rrect_border(x as f32, y as f32, total as f32, h as f32, self.px(14.0) as f32, 1.0, self.p.border, 1.0);
         let mut cx = x + self.px(4.0);
         for (i, label) in labels.iter().enumerate() {
             let wi = self.measure(label, 3, 0).0 + self.px(30.0);
             let r = rect(cx, y + self.px(4.0), wi, h - self.px(8.0));
             if i == selected {
-                self.buf.rrect(r.left as f32, r.top as f32, wi as f32, (h - self.px(8.0)) as f32, self.px(6.0) as f32, self.p.accent, 1.0);
+                self.buf.rrect(r.left as f32, r.top as f32, wi as f32, (h - self.px(14.0)) as f32, self.px(6.0) as f32, self.p.accent, 1.0);
             } else if self.hot(&r) {
-                self.buf.rrect(r.left as f32, r.top as f32, wi as f32, (h - self.px(8.0)) as f32, self.px(6.0) as f32, self.p.sel, 1.0);
+                self.buf.rrect(r.left as f32, r.top as f32, wi as f32, (h - self.px(14.0)) as f32, self.px(6.0) as f32, self.p.sel, 1.0);
             }
             let color = if i == selected { self.p.on_accent } else { self.p.text };
             self.text(label, r, 3, color, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
@@ -727,9 +727,9 @@ impl<'a> Ctx<'a> {
         } else {
             (if hot { self.p.sel } else { self.p.card }, if enabled { self.p.text } else { self.p.muted })
         };
-        self.buf.rrect(x as f32, y as f32, w as f32, h as f32, self.px(8.0) as f32, fill, 1.0);
+        self.buf.rrect(x as f32, y as f32, w as f32, h as f32, self.px(14.0) as f32, fill, 1.0);
         if !primary {
-            self.buf.rrect_border(x as f32, y as f32, w as f32, h as f32, self.px(8.0) as f32, 1.0, self.p.border, 1.0);
+            self.buf.rrect_border(x as f32, y as f32, w as f32, h as f32, self.px(14.0) as f32, 1.0, self.p.border, 1.0);
         }
         self.text(label, r, 3, fg, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
         if enabled {
@@ -802,8 +802,8 @@ fn nav_icon(c: &mut Ctx, page: usize, cx: f32, cy: f32, col: Rgb) {
 fn social(c: &mut Ctx, x: i32, y: i32, w: i32, which: usize, label: &str) {
     let r = rect(x, y, w, c.px(44.0));
     let hot = c.hot(&r);
-    c.buf.rrect(x as f32, y as f32, w as f32, c.px(44.0) as f32, c.px(8.0) as f32, if hot { c.p.sel } else { c.p.card }, 1.0);
-    c.buf.rrect_border(x as f32, y as f32, w as f32, c.px(44.0) as f32, c.px(8.0) as f32, 1.0, c.p.border, 1.0);
+    c.buf.rrect(x as f32, y as f32, w as f32, c.px(44.0) as f32, c.px(14.0) as f32, if hot { c.p.sel } else { c.p.card }, 1.0);
+    c.buf.rrect_border(x as f32, y as f32, w as f32, c.px(44.0) as f32, c.px(14.0) as f32, 1.0, c.p.border, 1.0);
     let size = c.px(22.0) as u32;
     let (ix, iy) = (x + c.px(22.0), y + (c.px(44.0) - size as i32) / 2);
     for (n, a) in crate::icons::cached(which, size).iter().enumerate() {
@@ -1007,8 +1007,8 @@ fn render(c: &mut Ctx, s: &Snap, st: &Settings) -> (i32, (f32, f32, f32, f32)) {
             let bw = c.measure(&tr("Copiar código"), 3, 0).0 + c.px(40.0);
             let fw = cw - bw - c.px(12.0);
             let (fx, fh) = (x0, c.px(40.0));
-            c.buf.rrect(fx as f32, y as f32, fw as f32, fh as f32, c.px(8.0) as f32, c.p.card, 1.0);
-            c.buf.rrect_border(fx as f32, y as f32, fw as f32, fh as f32, c.px(8.0) as f32, 1.0, c.p.border, 1.0);
+            c.buf.rrect(fx as f32, y as f32, fw as f32, fh as f32, c.px(14.0) as f32, c.p.card, 1.0);
+            c.buf.rrect_border(fx as f32, y as f32, fw as f32, fh as f32, c.px(14.0) as f32, 1.0, c.p.border, 1.0);
             c.text(&lic::machine_code(), rect(fx + c.px(14.0), y, fw - c.px(20.0), fh), 0, c.p.text, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
             c.button(x0 + fw + c.px(12.0), y, &tr("Copiar código"), false, true, Cmd::CopyCode);
             y += fh + c.px(20.0);
@@ -1016,8 +1016,8 @@ fn render(c: &mut Ctx, s: &Snap, st: &Settings) -> (i32, (f32, f32, f32, f32)) {
             // clave de licencia
             c.text(&tr("Clave de licencia"), rect(x0, y, cw, c.px(20.0)), 1, c.p.muted, DT_LEFT | DT_SINGLELINE);
             y += c.px(24.0);
-            c.buf.rrect(x0 as f32, y as f32, cw as f32, fh as f32, c.px(8.0) as f32, c.p.card, 1.0);
-            c.buf.rrect_border(x0 as f32, y as f32, cw as f32, fh as f32, c.px(8.0) as f32, 1.0, c.p.border, 1.0);
+            c.buf.rrect(x0 as f32, y as f32, cw as f32, fh as f32, c.px(14.0) as f32, c.p.card, 1.0);
+            c.buf.rrect_border(x0 as f32, y as f32, cw as f32, fh as f32, c.px(14.0) as f32, 1.0, c.p.border, 1.0);
             if lic::is_active() {
                 c.text(&lic::key_preview(), rect(x0 + c.px(14.0), y, cw - c.px(28.0), fh), 0, c.p.text, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
             } else {
@@ -1038,7 +1038,7 @@ fn render(c: &mut Ctx, s: &Snap, st: &Settings) -> (i32, (f32, f32, f32, f32)) {
             // adquirir
             let br = rect(x0, y, cw, c.px(44.0));
             let hot = c.hot(&br);
-            c.buf.rrect(br.left as f32, br.top as f32, cw as f32, c.px(44.0) as f32, c.px(8.0) as f32, c.p.accent, if hot { 0.85 } else { 1.0 });
+            c.buf.rrect(br.left as f32, br.top as f32, cw as f32, c.px(44.0) as f32, c.px(14.0) as f32, c.p.accent, if hot { 0.85 } else { 1.0 });
             c.text(&tr("ADQUIRIR LICENCIA"), br, 3, c.p.on_accent, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
             c.add_hit(br, Cmd::Buy);
             y += c.px(64.0);
@@ -1117,10 +1117,10 @@ fn render(c: &mut Ctx, s: &Snap, st: &Settings) -> (i32, (f32, f32, f32, f32)) {
     for (i, name) in PAGES.iter().enumerate() {
         let r = rect(c.px(12.0), ny, side - c.px(24.0), c.px(40.0));
         if i == s.page {
-            c.buf.rrect(r.left as f32, r.top as f32, (r.right - r.left) as f32, (r.bottom - r.top) as f32, c.px(8.0) as f32, c.p.sel, 1.0);
+            c.buf.rrect(r.left as f32, r.top as f32, (r.right - r.left) as f32, (r.bottom - r.top) as f32, c.px(14.0) as f32, c.p.sel, 1.0);
             c.buf.rrect(r.left as f32 + c.px(4.0) as f32, r.top as f32 + c.px(10.0) as f32, c.px(3.0) as f32, (r.bottom - r.top - c.px(20.0)) as f32, 1.5, c.p.accent, 1.0);
         } else if c.hot(&r) {
-            c.buf.rrect(r.left as f32, r.top as f32, (r.right - r.left) as f32, (r.bottom - r.top) as f32, c.px(8.0) as f32, c.p.sel, 0.6);
+            c.buf.rrect(r.left as f32, r.top as f32, (r.right - r.left) as f32, (r.bottom - r.top) as f32, c.px(14.0) as f32, c.p.sel, 0.6);
         }
         nav_icon(c, i, (r.left + c.px(26.0)) as f32, (r.top + (r.bottom - r.top) / 2) as f32, if i == s.page { c.p.accent } else { c.p.muted });
         c.text(&tr_dyn(name), rect(r.left + c.px(50.0), r.top, r.right - r.left - c.px(50.0), r.bottom - r.top), 4, c.p.text, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
