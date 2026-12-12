@@ -1070,10 +1070,10 @@ fn render(c: &mut Ctx, s: &Snap, st: &Settings) -> (i32, (f32, f32, f32, f32)) {
             let _ = pad;
         }
         5 => {
-            let cols = if cw > c.px(620.0) { 2 } else { 1 };
+            let cols = 1; // una sola app: la tarjeta ocupa todo el ancho
             let gap = c.px(12.0);
             let (cwid, ch) = ((cw - gap * (cols as i32 - 1)) / cols as i32, c.px(74.0));
-            for (i, (name, repo)) in APPS.iter().enumerate() {
+            for (i, (name, _repo)) in APPS.iter().enumerate() {
                 let (col, row) = ((i % cols) as i32, (i / cols) as i32);
                 let r = rect(x0 + col * (cwid + gap), y + row * (ch + gap), cwid, ch);
                 c.card(r);
@@ -1085,8 +1085,7 @@ fn render(c: &mut Ctx, s: &Snap, st: &Settings) -> (i32, (f32, f32, f32, f32)) {
                 for (x, y, p) in logo.enumerate_pixels() {
                     c.buf.blend(lx + x as i32, ly + y as i32, (p[0], p[1], p[2]), p[3] as f32 / 255.0);
                 }
-                c.text(name, rect(r.left + c.px(80.0), r.top + c.px(12.0), cwid - c.px(190.0), c.px(24.0)), 0, c.p.text, DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS);
-                c.text(&format!("github.com/EduardoPerez003/{repo}"), rect(r.left + c.px(80.0), r.top + c.px(38.0), cwid - c.px(190.0), c.px(20.0)), 1, c.p.muted, DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS);
+                c.text(name, rect(r.left + c.px(80.0), r.top + (ch - c.px(24.0)) / 2, cwid - c.px(190.0), c.px(24.0)), 0, c.p.text, DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS);
                 c.button(r.right - c.measure(&tr("Obtener"), 3, 0).0 - c.px(40.0) - c.px(14.0), r.top + (ch - c.px(38.0)) / 2, &tr("Obtener"), false, true, Cmd::App(i));
             }
             y += ((APPS.len() + cols - 1) / cols) as i32 * (ch + gap);
