@@ -157,6 +157,11 @@ pub fn is_es() -> bool {
     }
 }
 
+/// Idioma en uso: 0 español, 1 inglés, 2 francés.
+pub fn lang_code() -> u8 {
+    if is_es() { 0 } else if is_fr() { 2 } else { 1 }
+}
+
 fn is_fr() -> bool {
     cell();
     match LANG.load(Relaxed) {

@@ -175,11 +175,22 @@ pub fn copy_code() {
     set_message(if ok { t("Código copiado.", "Code copied.") } else { String::new() });
 }
 
-/// Abre el correo al creador con el código de equipo ya escrito.
+/// Abre el correo de compra (Gmail) en el idioma de la app, con el código de equipo ya puesto.
 pub fn buy() {
-    open_url(&format!("mailto:{CONTACT}?subject=Licencia%20DropFile&body=Mi%20c%C3%B3digo%20de%20equipo%20es%20{}", machine_code()));
+    let c = machine_code();
+    let base = format!("https://mail.google.com/mail/?view=cm&fs=1&to={CONTACT}");
+    let url = match settings::lang_code() {
+        0 => format!("{base}&su=Adquirir+licencia+DropFile&body=Hola,+soy+%5BNombre%5D,+estoy+interesado+en+comprar+una+licencia+de+DropFile.%0A%0AEste+es+mi+c%C3%B3digo+de+equipo:+{c}%0A%0A%C2%A1Gracias!"),
+        2 => format!("{base}&su=Acheter+une+licence+DropFile&body=Bonjour,+je+m%E2%80%99appelle+%5BNom%5D+et+je+souhaite+acheter+une+licence+DropFile.%0A%0AVoici+mon+code+d%E2%80%99appareil+:+{c}%0A%0AMerci+!"),
+        _ => format!("{base}&su=Purchase+DropFile+License&body=Hello,+my+name+is+%5BName%5D,+and+I+am+interested+in+purchasing+a+DropFile+license.%0A%0AHere+is+my+device+code:+{c}%0A%0AThank+you!"),
+    };
+    open_url(&url);
 }
 
 pub fn open_url(url: &str) {
-    let _ = std::process::Command::new("cmd").args(["/c", "start", "", url]).creation_flags(0x0800_0000).spawn();
+    use windows::core::{w, HSTRING};
+    use windows::Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL};
+    unsafe {
+        ShellExecuteW(None, w!("open"), &HSTRING::from(url), None, None, SW_SHOWNORMAL);
+    }
 }
