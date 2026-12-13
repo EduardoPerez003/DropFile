@@ -257,6 +257,11 @@ pub fn render(pix: &mut [u32], s: i32, g: &Gfx) {
                 put(&mut pix[(yy * s + xx) as usize], if h > 0.5 { (255.0, 255.0, 255.0) } else { bc }, cv * (0.10 + 0.14 * h) * ga * g.fade);
             }
         }
+        if let Some((sz, src)) = color_icon(g.icons[i]) {
+            let d = is as f32 * 1.25;
+            blit_color(pix, s, &src, sz, x - d / 2.0, by - d / 2.0, d, ga * (0.35 + 0.65 * g.fade));
+            continue;
+        }
         let mask = icon_mask(g.icons[i], is);
         let col = mix(f3(pal.text), f3(pal.hover_text), h);
         blit(pix, s, &mask, is as i32, x - is as f32 / 2.0, y + iy * ke - is as f32 / 2.0, col, ga * (0.35 + 0.65 * g.fade));
@@ -314,6 +319,49 @@ fn blit(pix: &mut [u32], s: i32, mask: &[u8], ms: i32, x0: f32, y0: f32, col: C3
 }
 
 // ------------------------------------------------------------------ iconos
+
+thread_local! {
+    /// Logos a color (por ejemplo, el de una app añadida): nombre -> (lado, píxeles ARGB premultiplicado)
+    static COLOR: RefCell<HashMap<String, (u32, std::rc::Rc<Vec<u32>>)>> = RefCell::new(HashMap::new());
+}
+
+pub fn set_color_icon(name: &str, size: u32, px: Vec<u32>) {
+    COLOR.with(|c| c.borrow_mut().insert(name.to_string(), (size, std::rc::Rc::new(px))));
+}
+
+pub fn has_color_icon(name: &str) -> bool {
+    COLOR.with(|c| c.borrow().contains_key(name))
+}
+
+fn color_icon(name: &str) -> Option<(u32, std::rc::Rc<Vec<u32>>)> {
+    COLOR.with(|c| c.borrow().get(name).cloned())
+}
+
+/// Dibuja un logo a color escalado a `d` px (interpolación bilinear) sobre `pix`.
+fn blit_color(pix: &mut [u32], s: i32, src: &[u32], sz: u32, x0: f32, y0: f32, d: f32, alpha: f32) {
+    let n = sz as usize;
+    for yy in y0.floor() as i32..(y0 + d).ceil() as i32 {
+        for xx in x0.floor() as i32..(x0 + d).ceil() as i32 {
+            if xx < 0 || yy < 0 || xx >= s || yy >= s {
+                continue;
+            }
+            let u = ((xx as f32 + 0.5 - x0) / d * sz as f32 - 0.5).clamp(0.0, sz as f32 - 1.0);
+            let v = ((yy as f32 + 0.5 - y0) / d * sz as f32 - 0.5).clamp(0.0, sz as f32 - 1.0);
+            let (ux, vy) = (u as usize, v as usize);
+            let (ux1, vy1) = ((ux + 1).min(n - 1), (vy + 1).min(n - 1));
+            let (fu, fv) = (u - ux as f32, v - vy as f32);
+            let ch = |sh: u32| {
+                let g = |xi: usize, yi: usize| ((src[yi * n + xi] >> sh) & 255) as f32;
+                (g(ux, vy) * (1.0 - fu) + g(ux1, vy) * fu) * (1.0 - fv) + (g(ux, vy1) * (1.0 - fu) + g(ux1, vy1) * fu) * fv
+            };
+            let (a, r, gr, b) = (ch(24), ch(16), ch(8), ch(0));
+            let inv = 1.0 - a / 255.0 * alpha;
+            let dst = &mut pix[(yy * s + xx) as usize];
+            let mix_c = |sh: u32, sv: f32| ((((*dst >> sh) & 255) as f32 * inv + sv * alpha).round().min(255.0)) as u32;
+            *dst = mix_c(24, a) << 24 | mix_c(16, r) << 16 | mix_c(8, gr) << 8 | mix_c(0, b);
+        }
+    }
+}
 
 /// Nombre del icono que corresponde a una acción (por su etiqueta).
 pub fn icon_for(label: &str) -> &'static str {

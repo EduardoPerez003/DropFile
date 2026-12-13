@@ -118,9 +118,64 @@ fn leak(s: &str) -> &'static str {
     C.with(|c| *c.borrow_mut().entry(s.to_string()).or_insert_with(|| Box::leak(s.to_string().into_boxed_str())))
 }
 
+/// Logo de una app (el que muestra el Explorador) como ARGB premultiplicado, para dibujarlo en la rueda.
+fn app_icon(path: &str) -> Option<(u32, Vec<u32>)> {
+    use windows::Win32::Storage::FileSystem::FILE_FLAGS_AND_ATTRIBUTES;
+    unsafe {
+        let mut fi = SHFILEINFOW::default();
+        let r = SHGetFileInfoW(&HSTRING::from(path), FILE_FLAGS_AND_ATTRIBUTES(0), Some(&mut fi), std::mem::size_of::<SHFILEINFOW>() as u32, SHGFI_ICON | SHGFI_LARGEICON);
+        if r == 0 || fi.hIcon.is_invalid() {
+            return None;
+        }
+        let mut ii = ICONINFO::default();
+        let out = (|| {
+            GetIconInfo(fi.hIcon, &mut ii).ok()?;
+            let mut bm = BITMAP::default();
+            GetObjectW(ii.hbmColor, std::mem::size_of::<BITMAP>() as i32, Some(&mut bm as *mut _ as *mut _));
+            let (w, h) = (bm.bmWidth, bm.bmHeight);
+            if w <= 0 || w != h {
+                return None;
+            }
+            let mut bi = BITMAPINFO { bmiHeader: BITMAPINFOHEADER { biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32, biWidth: w, biHeight: -h, biPlanes: 1, biBitCount: 32, biCompression: BI_RGB.0, ..Default::default() }, ..Default::default() };
+            let mut px = vec![0u32; (w * h) as usize];
+            let dc = GetDC(None);
+            GetDIBits(dc, ii.hbmColor, 0, h as u32, Some(px.as_mut_ptr() as *mut _), &mut bi, DIB_RGB_COLORS);
+            if !px.iter().any(|p| p >> 24 != 0) {
+                // icono sin canal alfa: la máscara dice qué es transparente
+                let mut mk = vec![0u32; (w * h) as usize];
+                GetDIBits(dc, ii.hbmMask, 0, h as u32, Some(mk.as_mut_ptr() as *mut _), &mut bi, DIB_RGB_COLORS);
+                for (p, m) in px.iter_mut().zip(&mk) {
+                    *p = if m & 0xFF == 0 { *p | 0xFF00_0000 } else { 0 };
+                }
+            }
+            ReleaseDC(None, dc);
+            for p in px.iter_mut() {
+                let a = *p >> 24;
+                let f = |sh: u32| ((((*p >> sh) & 255) * a + 127) / 255) << sh;
+                *p = a << 24 | f(16) | f(8) | f(0);
+            }
+            Some((w as u32, px))
+        })();
+        if !ii.hbmColor.is_invalid() {
+            let _ = DeleteObject(ii.hbmColor);
+        }
+        if !ii.hbmMask.is_invalid() {
+            let _ = DeleteObject(ii.hbmMask);
+        }
+        let _ = DestroyIcon(fi.hIcon);
+        out
+    }
+}
+
 fn launcher_slots() -> Vec<Slot> {
     let mut v = vec![Slot { label: "Terminal", action: &actions::LAUNCH, arg: "", has_sub: false }];
     for (n, p) in settings::get().apps.iter().take(settings::MAX_APPS) {
+        let key = format!("app:{p}");
+        if !wheelgfx::has_color_icon(&key) {
+            if let Some((sz, px)) = app_icon(p) {
+                wheelgfx::set_color_icon(&key, sz, px);
+            }
+        }
         v.push(Slot { label: leak(n), action: &actions::LAUNCH, arg: leak(p), has_sub: false });
     }
     v
@@ -252,7 +307,7 @@ fn redraw() {
         busy |= open < 1.0 || e < 1.0;
         let fade = wheelgfx::ease_out_cubic(e);
         let launcher = a.launcher;
-        let icons = a.slots.iter().map(|s| if launcher { if s.arg.is_empty() { "terminal" } else { "app" } } else { wheelgfx::icon_for(a.parent.map_or(s.label, |p| p.label)) }).collect();
+        let icons = a.slots.iter().map(|s| if launcher { if s.arg.is_empty() { "terminal" } else { let k = leak(&format!("app:{}", s.arg)); if wheelgfx::has_color_icon(k) { k } else { "app" } } } else { wheelgfx::icon_for(a.parent.map_or(s.label, |p| p.label)) }).collect();
         let view = wheel::View { labels, hover: a.hover, caps, big, small, mode_idx, theme: a.theme, icons, hov: a.hov.clone(), open, rot: (1.0 - fade) * 0.45, fade };
         (a.wheel, a.origin, view, busy, a.main)
     });
