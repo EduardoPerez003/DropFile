@@ -50,7 +50,7 @@ Download `DropFile.exe` from the latest release and run it. There is nothing to 
 </p>
 
 | | |
-
+|---|---|
 | **Convert** | Change the format of photos, video, audio, PDFs, documents and archives. |
 | **Tools** | Compress, resize, rotate, black and white, strip metadata, merge, split… |
 | **Actions** | Reveal in Explorer, copy path, copy or move to a folder, open a terminal, set as wallpaper. |
