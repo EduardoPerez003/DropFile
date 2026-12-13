@@ -522,6 +522,11 @@ fn dwell_elapsed() {
 }
 
 pub fn on_drop(files: Vec<PathBuf>, x: i32, y: i32) {
+    // Sin archivos no hay nada que procesar: es un arrastre de texto o enlace (p. ej. en el navegador) con la
+    // barra de apps abierta. La app ya se abre al soltar el clic (WM_BTNUP); aquí se abriría una segunda vez.
+    if files.is_empty() && app(|a| a.files.is_empty()).unwrap_or(true) {
+        return;
+    }
     let job = app(|a| {
         let slot = hover_at(a, x, y).0.and_then(|i| a.slots.get(i).cloned());
         let files = if files.is_empty() { a.files.clone() } else { files };
