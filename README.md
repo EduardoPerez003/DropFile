@@ -21,9 +21,9 @@
 ## Download
 
 <p align="center">
-<a href="https://github.com/EduardoPerez003/DropFile/releases/latest"><b>⬇️ Download DropFile</b></a>
-&nbsp;·&nbsp;
-<a href="https://mail.google.com/mail/?view=cm&fs=1&to=epcz.2008@gmail.com&su=Purchase+DropFile+License&body=Hello,+my+name+is+%5BName%5D,+and+I+am+interested+in+purchasing+a+DropFile+license.%0A%0AHere+is+my+device+code:+%5BApp+device+code%5D%0A%0AThank+you!"><b>🔑 Acquire license</b></a>
+<a href="https://github.com/EduardoPerez003/DropFile/releases/latest"><img src="https://github.com/EduardoPerez003/DropFile/raw/main/docs/en/download-button.svg" height="52" alt="Download DropFile"></a>
+<br><br>
+<a href="https://mail.google.com/mail/?view=cm&fs=1&to=epcz.2008@gmail.com&su=Purchase+DropFile+License&body=Hello,+my+name+is+%5BName%5D,+and+I+am+interested+in+purchasing+a+DropFile+license.%0A%0AHere+is+my+device+code:+%5BApp+device+code%5D%0A%0AThank+you!"><img src="https://github.com/EduardoPerez003/DropFile/raw/main/docs/en/acquire-button.svg" height="52" alt="Acquire license"></a>
 </p>
 
 Download `DropFile.exe` from the latest release and run it. There is nothing to install; it lives in the system tray.

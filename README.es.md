@@ -21,9 +21,9 @@
 ## Descargar
 
 <p align="center">
-<a href="https://github.com/EduardoPerez003/DropFile/releases/latest"><b>⬇️ Descargar DropFile</b></a>
-&nbsp;·&nbsp;
-<a href="https://mail.google.com/mail/?view=cm&fs=1&to=epcz.2008@gmail.com&su=Adquirir+licencia+DropFile&body=Hola,+soy+%5BNombre%5D,+estoy+interesado+en+comprar+una+licencia+de+DropFile.%0A%0AEste+es+mi+c%C3%B3digo+de+equipo:+%5BCodigo+de+equipo+de+la+app%5D%0A%0A%C2%A1Gracias!"><b>🔑 Adquirir licencia</b></a>
+<a href="https://github.com/EduardoPerez003/DropFile/releases/latest"><img src="https://github.com/EduardoPerez003/DropFile/raw/main/docs/es/download-button.svg" height="52" alt="Descargar DropFile"></a>
+<br><br>
+<a href="https://mail.google.com/mail/?view=cm&fs=1&to=epcz.2008@gmail.com&su=Adquirir+licencia+DropFile&body=Hola,+soy+%5BNombre%5D,+estoy+interesado+en+comprar+una+licencia+de+DropFile.%0A%0AEste+es+mi+c%C3%B3digo+de+equipo:+%5BCodigo+de+equipo+de+la+app%5D%0A%0A%C2%A1Gracias!"><img src="https://github.com/EduardoPerez003/DropFile/raw/main/docs/es/acquire-button.svg" height="52" alt="Adquirir licencia"></a>
 </p>
 
 Descarga `DropFile.exe` de la última versión y ejecútalo. No hay nada que instalar; se queda en la bandeja del sistema.

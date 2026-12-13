@@ -21,9 +21,9 @@
 ## Télécharger
 
 <p align="center">
-<a href="https://github.com/EduardoPerez003/DropFile/releases/latest"><b>⬇️ Télécharger DropFile</b></a>
-&nbsp;·&nbsp;
-<a href="https://mail.google.com/mail/?view=cm&fs=1&to=epcz.2008@gmail.com&su=Acheter+une+licence+DropFile&body=Bonjour,+je+m%E2%80%99appelle+%5BNom%5D+et+je+souhaite+acheter+une+licence+DropFile.%0A%0AVoici+mon+code+d%E2%80%99appareil+:+%5BCode+d%E2%80%99appareil+de+l%E2%80%99application%5D%0A%0AMerci+!"><b>🔑 Acheter une licence</b></a>
+<a href="https://github.com/EduardoPerez003/DropFile/releases/latest"><img src="https://github.com/EduardoPerez003/DropFile/raw/main/docs/fr/download-button.svg" height="52" alt="Télécharger DropFile"></a>
+<br><br>
+<a href="https://mail.google.com/mail/?view=cm&fs=1&to=epcz.2008@gmail.com&su=Acheter+une+licence+DropFile&body=Bonjour,+je+m%E2%80%99appelle+%5BNom%5D+et+je+souhaite+acheter+une+licence+DropFile.%0A%0AVoici+mon+code+d%E2%80%99appareil+:+%5BCode+d%E2%80%99appareil+de+l%E2%80%99application%5D%0A%0AMerci+!"><img src="https://github.com/EduardoPerez003/DropFile/raw/main/docs/fr/acquire-button.svg" height="52" alt="Acheter une licence"></a>
 </p>
 
 Téléchargez `DropFile.exe` depuis la dernière version et lancez-le. Il n'y a rien à installer ; il reste dans la zone de notification.
