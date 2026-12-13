@@ -38,7 +38,7 @@ Téléchargez `DropFile.exe` depuis la dernière version et lancez-le. Il n'y a 
 
 **3. Déposez-le sur une option.** Relâchez sur la part voulue (PNG, PDF, MP3, Compresser…). Celles marquées **···** ouvrent un sous-menu.
 
-**4. Terminé.** Une carte affiche le résultat avec un bouton **Afficher** ; si vous changez d'avis, **Annuler** déplace le nouveau fichier dans la Corbeille.
+**4. Terminé.** Une carte apparaît en bas de l'écran avec le nouveau fichier, sa taille avant et après, et un bouton **Annuler** qui déplace le résultat dans la Corbeille si vous changez d'avis.
 
 ### Trois modes, une seule roue
 
@@ -54,6 +54,23 @@ Téléchargez `DropFile.exe` depuis la dernière version et lancez-le. Il n'y a 
 | **Convertir** | Changez le format des photos, vidéos, audios, PDF, documents et archives. |
 | **Outils** | Compresser, redimensionner, pivoter, noir et blanc, supprimer les métadonnées, fusionner, diviser… |
 | **Actions** | Afficher dans l'Explorateur, copier le chemin, copier ou déplacer vers un dossier, ouvrir un terminal, définir comme fond d'écran. |
+
+## Barre d'apps
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/fr/apps.gif">
+    <img src="docs/fr/apps.gif" width="640" alt="Barre d'apps : maintenez le clic, appuyez sur Maj et relâchez sur une app">
+  </picture>
+</p>
+
+Aucun fichier en main ? Maintenez le clic et appuyez sur Maj **sans rien glisser** : la roue devient une barre avec le **Terminal** et vos propres apps, chacune avec son vrai logo.
+
+1. Maintenez le clic sur n'importe quel endroit libre.
+2. Appuyez sur Maj : la barre d'apps apparaît.
+3. Relâchez sur l'app voulue et elle s'ouvre.
+
+Ajoutez jusqu'à **10 apps** (en plus du Terminal) dans *Paramètres → Raccourcis → Barre d'apps*, avec **Ajouter une app** ; retirez-en une avec **Retirer**.
 
 ## Formats
 
@@ -84,7 +101,7 @@ Téléchargez `DropFile.exe` depuis la dernière version et lancez-le. Il n'y a 
   </picture>
 </p>
 
-Ouvrez les **Paramètres** depuis l'icône de la zone de notification : thème (Système, Clair, Sombre et **Noir pur**, plus un thème de Noël), couleur d'accentuation de Windows, taille et touche de la roue, un éditeur pour masquer ou réorganiser les parts, notifications, démarrage avec Windows et langue (English, Español, Français).
+Ouvrez les **Paramètres** depuis l'icône de la zone de notification : thème (Système, Clair, Sombre et **Noir pur**, plus un thème de Noël), couleur d'accentuation de Windows, taille et touche de la roue, la barre d'apps, un éditeur pour masquer ou réorganiser les parts, notifications, démarrage avec Windows et langue (English, Español, Français).
 
 ## Base et Premium
 
@@ -103,6 +120,7 @@ Une application, deux éditions. Sans licence, DropFile fonctionne en **Base** (
 | Mode Actions (afficher, copier le chemin, copier / déplacer, terminal, fond d'écran) | Oui | Oui |
 | Conversion de PDF, vidéo, audio et documents | Non | Oui |
 | Archives (ZIP / TAR / TAR.GZ) et outils d'image | Non | Oui |
+| Barre d'apps (Terminal + jusqu'à 10 apps) | Oui | Oui |
 | Annuler, notifications, thèmes et langues | Oui | Oui |
 
 **Obtenir une licence :** ouvrez *Paramètres → Licence*, copiez le code de votre ordinateur, envoyez-le à [epcz.2008@gmail.com](https://mail.google.com/mail/?view=cm&fs=1&to=epcz.2008@gmail.com&su=Acheter+une+licence+DropFile&body=Bonjour,+je+m%E2%80%99appelle+%5BNom%5D+et+je+souhaite+acheter+une+licence+DropFile.%0A%0AVoici+mon+code+d%E2%80%99appareil+:+%5BCode+d%E2%80%99appareil+de+l%E2%80%99application%5D%0A%0AMerci+!) et collez la clé reçue. Les clés sont vérifiées sur votre ordinateur, sans connexion internet. Une licence peut être permanente ou limitée dans le temps, et valable pour un ordinateur, jusqu'à dix, ou n'importe quel PC.

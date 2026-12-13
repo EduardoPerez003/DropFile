@@ -38,7 +38,7 @@ Descarga `DropFile.exe` de la última versión y ejecútalo. No hay nada que ins
 
 **3. Suéltalo sobre una opción.** Suelta sobre la porción que quieras (PNG, PDF, MP3, Comprimir…). Las que llevan **···** abren un submenú.
 
-**4. Listo.** Una tarjeta muestra el resultado con un botón **Mostrar**; si te arrepientes, **Deshacer** mueve el archivo nuevo a la Papelera.
+**4. Listo.** Una tarjeta aparece abajo con el archivo nuevo, el tamaño antes y después, y un botón **Deshacer** que mueve el resultado a la Papelera si te arrepientes.
 
 ### Tres modos, una sola rueda
 
@@ -54,6 +54,23 @@ Descarga `DropFile.exe` de la última versión y ejecútalo. No hay nada que ins
 | **Convertir** | Cambia el formato de fotos, vídeo, audio, PDF, documentos y comprimidos. |
 | **Herramientas** | Comprimir, reducir, girar, blanco y negro, quitar metadatos, unir, dividir… |
 | **Acciones** | Mostrar en el Explorador, copiar la ruta, copiar o mover a una carpeta, abrir una terminal, poner de fondo. |
+
+## Barra de apps
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/es/apps.gif">
+    <img src="docs/es/apps.gif" width="640" alt="Barra de apps: mantén el clic, toca Shift y suelta sobre una app">
+  </picture>
+</p>
+
+¿Sin ningún archivo? Mantén el clic y toca Shift **sin arrastrar nada**: la rueda se convierte en una barra con la **Terminal** y tus propias apps, cada una con su logo real.
+
+1. Mantén el clic en cualquier sitio libre.
+2. Toca Shift: aparece la barra de apps.
+3. Suelta sobre la app que quieras y se abre.
+
+Añade hasta **10 apps** (además de la Terminal) en *Ajustes → Atajos → Barra de apps*, con **Añadir app**; quita cualquiera con **Quitar**.
 
 ## Formatos
 
@@ -84,7 +101,7 @@ Descarga `DropFile.exe` de la última versión y ejecútalo. No hay nada que ins
   </picture>
 </p>
 
-Abre **Ajustes** desde el icono de la bandeja: tema (Sistema, Claro, Oscuro y **Superoscuro**, además de un aspecto navideño), color de énfasis de Windows, tamaño y tecla de la rueda, un editor para ocultar o reordenar porciones, avisos, inicio con Windows e idioma (English, Español, Français).
+Abre **Ajustes** desde el icono de la bandeja: tema (Sistema, Claro, Oscuro y **Superoscuro**, además de un aspecto navideño), color de énfasis de Windows, tamaño y tecla de la rueda, la barra de apps, un editor para ocultar o reordenar porciones, avisos, inicio con Windows e idioma (English, Español, Français).
 
 ## Base y Premium
 
@@ -103,6 +120,7 @@ Una app, dos ediciones. Sin licencia, DropFile funciona como **Base** (prueba gr
 | Modo Acciones (mostrar, copiar ruta, copiar / mover, terminal, fondo) | Sí | Sí |
 | Conversión de PDF, vídeo, audio y documentos | No | Sí |
 | Comprimidos (ZIP / TAR / TAR.GZ) y herramientas de imagen | No | Sí |
+| Barra de apps (Terminal + hasta 10 apps) | Sí | Sí |
 | Deshacer, avisos, temas e idiomas | Sí | Sí |
 
 **Cómo conseguir una licencia:** abre *Ajustes → Licencia*, copia el código de tu equipo, envíalo a [epcz.2008@gmail.com](https://mail.google.com/mail/?view=cm&fs=1&to=epcz.2008@gmail.com&su=Adquirir+licencia+DropFile&body=Hola,+soy+%5BNombre%5D,+estoy+interesado+en+comprar+una+licencia+de+DropFile.%0A%0AEste+es+mi+c%C3%B3digo+de+equipo:+%5BCodigo+de+equipo+de+la+app%5D%0A%0A%C2%A1Gracias!) y pega la clave que recibas. Las claves se comprueban en tu ordenador, sin conexión a internet. Una licencia puede ser permanente o con caducidad, y valer para un equipo, hasta diez o cualquier PC.

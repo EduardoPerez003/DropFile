@@ -38,7 +38,7 @@ Download `DropFile.exe` from the latest release and run it. There is nothing to 
 
 **3. Drop it on an option.** Release over the slice you want (PNG, PDF, MP3, Compress…). Slices with **···** open a submenu.
 
-**4. Done.** A card shows the result and a **Show** button; if you change your mind, **Undo** moves the new file to the Recycle Bin.
+**4. Done.** A card slides up at the bottom of the screen with the new file, the size before and after, and an **Undo** button that moves the result to the Recycle Bin if you change your mind.
 
 ### Three modes, one wheel
 
@@ -54,6 +54,23 @@ Download `DropFile.exe` from the latest release and run it. There is nothing to 
 | **Convert** | Change the format of photos, video, audio, PDFs, documents and archives. |
 | **Tools** | Compress, resize, rotate, black and white, strip metadata, merge, split… |
 | **Actions** | Reveal in Explorer, copy path, copy or move to a folder, open a terminal, set as wallpaper. |
+
+## Apps bar
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/en/apps.gif">
+    <img src="docs/en/apps.gif" width="640" alt="Apps bar: hold the click, tap Shift and release on an app">
+  </picture>
+</p>
+
+No file in hand? Hold the click and tap Shift **without dragging anything**: the wheel turns into a bar with the **Terminal** and your own apps, each with its real logo.
+
+1. Hold the click on any empty spot.
+2. Tap Shift: the apps bar appears.
+3. Release on the app you want and it opens.
+
+Add up to **10 apps** (besides the Terminal) in *Settings → Shortcuts → Apps bar*, with **Add app**; remove any with **Remove**.
 
 ## Formats
 
@@ -84,7 +101,7 @@ Download `DropFile.exe` from the latest release and run it. There is nothing to 
   </picture>
 </p>
 
-Open **Settings** from the tray icon: theme (System, Light, Dark and **Super dark**, plus a Christmas look), Windows accent color, wheel size and key, a layout editor to hide or reorder slices, notifications, start with Windows and language (English, Español, Français).
+Open **Settings** from the tray icon: theme (System, Light, Dark and **Super dark**, plus a Christmas look), Windows accent color, wheel size and key, the apps bar, a layout editor to hide or reorder slices, notifications, start with Windows and language (English, Español, Français).
 
 ## Base and Premium
 
@@ -103,6 +120,7 @@ One app, two editions. Without a license, DropFile runs as **Base** (free trial)
 | Actions mode (reveal, copy path, copy / move, terminal, wallpaper) | Yes | Yes |
 | PDF, video, audio and document conversions | No | Yes |
 | Archives (ZIP / TAR / TAR.GZ) and image tools | No | Yes |
+| Apps bar (Terminal + up to 10 apps) | Yes | Yes |
 | Undo, notifications, themes and languages | Yes | Yes |
 
 **Getting a license:** open *Settings → License*, copy your machine code, send it to [epcz.2008@gmail.com](https://mail.google.com/mail/?view=cm&fs=1&to=epcz.2008@gmail.com&su=Purchase+DropFile+License&body=Hello,+my+name+is+%5BName%5D,+and+I+am+interested+in+purchasing+a+DropFile+license.%0A%0AHere+is+my+device+code:+%5BApp+device+code%5D%0A%0AThank+you!) and paste the key you receive. Keys are checked on your computer, with no internet connection. A license can be permanent or time-limited, and valid for one computer, up to ten, or any PC.
