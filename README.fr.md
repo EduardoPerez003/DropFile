@@ -50,6 +50,7 @@ Téléchargez `DropFile.exe` depuis la dernière version et lancez-le. Il n'y a 
 </p>
 
 
+| | |
 |---|---|
 | **Convertir** | Changez le format des photos, vidéos, audios, PDF, documents et archives. |
 | **Outils** | Compresser, redimensionner, pivoter, noir et blanc, supprimer les métadonnées, fusionner, diviser… |
