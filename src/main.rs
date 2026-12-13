@@ -600,6 +600,29 @@ fn foreground_is_explorer() -> bool {
     }
 }
 
+/// La ventana en primer plano ocupa todo el monitor (juego, vídeo o presentación en pantalla completa).
+/// El escritorio de Windows también lo hace, por eso se excluye.
+fn foreground_is_fullscreen() -> bool {
+    unsafe {
+        let hwnd = GetForegroundWindow();
+        if hwnd.0.is_null() {
+            return false;
+        }
+        let mut buf = [0u16; 64];
+        let n = GetClassNameW(hwnd, &mut buf);
+        if matches!(String::from_utf16_lossy(&buf[..n.max(0) as usize]).as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd") {
+            return false;
+        }
+        let mut r = RECT::default();
+        let mut mi = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
+        if GetWindowRect(hwnd, &mut r).is_err() || !GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &mut mi).as_bool() {
+            return false;
+        }
+        let m = mi.rcMonitor;
+        r.left <= m.left && r.top <= m.top && r.right >= m.right && r.bottom >= m.bottom
+    }
+}
+
 /// "Clics firmes": sube el umbral de arrastre de Windows para que un temblor no cuente como arrastre.
 fn set_drag_threshold(steady: bool) {
     unsafe {
@@ -734,7 +757,7 @@ unsafe fn main_proc_inner(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT
         }
         WM_SHOW => {
             log("tecla: abrir rueda");
-            if !VISIBLE.load(Relaxed) && !PAUSED.load(Relaxed) && (!EXPLORER_ONLY.load(Relaxed) || foreground_is_explorer()) {
+            if !VISIBLE.load(Relaxed) && !PAUSED.load(Relaxed) && !foreground_is_fullscreen() && (!EXPLORER_ONLY.load(Relaxed) || foreground_is_explorer()) {
                 show_wheel();
             }
             LRESULT(0)
