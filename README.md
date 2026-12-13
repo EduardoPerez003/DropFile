@@ -11,8 +11,8 @@
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/en/demo.gif">
-    <img src="docs/en/demo.gif" width="640" alt="Dragging a file, tapping Shift and dropping it on PNG">
+    <source media="(prefers-color-scheme: dark)" srcset="https://github.com/EduardoPerez003/DropFile/raw/main/docs/en/demo.gif">
+    <img src="https://github.com/EduardoPerez003/DropFile/raw/main/docs/en/demo.gif" width="640" alt="Dragging a file, tapping Shift and dropping it on PNG">
   </picture>
 </p>
 
@@ -44,8 +44,8 @@ Download `DropFile.exe` from the latest release and run it. There is nothing to 
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/en/modes.gif">
-    <img src="docs/en/modes.gif" width="640" alt="The three modes of the wheel">
+    <source media="(prefers-color-scheme: dark)" srcset="https://github.com/EduardoPerez003/DropFile/raw/main/docs/en/modes.gif">
+    <img src="https://github.com/EduardoPerez003/DropFile/raw/main/docs/en/modes.gif" width="640" alt="The three modes of the wheel">
   </picture>
 </p>
 
@@ -59,8 +59,8 @@ Download `DropFile.exe` from the latest release and run it. There is nothing to 
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/en/apps.gif">
-    <img src="docs/en/apps.gif" width="640" alt="Apps bar: hold the click, tap Shift and release on an app">
+    <source media="(prefers-color-scheme: dark)" srcset="https://github.com/EduardoPerez003/DropFile/raw/main/docs/en/apps.gif">
+    <img src="https://github.com/EduardoPerez003/DropFile/raw/main/docs/en/apps.gif" width="640" alt="Apps bar: hold the click, tap Shift and release on an app">
   </picture>
 </p>
 
@@ -76,8 +76,8 @@ Add up to **10 apps** (besides the Terminal) in *Settings → Shortcuts → Apps
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/en/formats.gif">
-    <img src="docs/en/formats.gif" width="640" alt="Formats">
+    <source media="(prefers-color-scheme: dark)" srcset="https://github.com/EduardoPerez003/DropFile/raw/main/docs/en/formats.gif">
+    <img src="https://github.com/EduardoPerez003/DropFile/raw/main/docs/en/formats.gif" width="640" alt="Formats">
   </picture>
 </p>
 
@@ -96,8 +96,8 @@ Add up to **10 apps** (besides the Terminal) in *Settings → Shortcuts → Apps
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/en/themes.gif">
-    <img src="docs/en/themes.gif" width="640" alt="Make it yours">
+    <source media="(prefers-color-scheme: dark)" srcset="https://github.com/EduardoPerez003/DropFile/raw/main/docs/en/themes.gif">
+    <img src="https://github.com/EduardoPerez003/DropFile/raw/main/docs/en/themes.gif" width="640" alt="Make it yours">
   </picture>
 </p>
 
@@ -109,8 +109,8 @@ One app, two editions. Without a license, DropFile runs as **Base** (free trial)
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/en/license.gif">
-    <img src="docs/en/license.gif" width="640" alt="Base and Premium">
+    <source media="(prefers-color-scheme: dark)" srcset="https://github.com/EduardoPerez003/DropFile/raw/main/docs/en/license.gif">
+    <img src="https://github.com/EduardoPerez003/DropFile/raw/main/docs/en/license.gif" width="640" alt="Base and Premium">
   </picture>
 </p>
 

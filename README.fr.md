@@ -11,8 +11,8 @@
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/fr/demo.gif">
-    <img src="docs/fr/demo.gif" width="640" alt="Glisser un fichier, appuyer sur Maj et le déposer sur PNG">
+    <source media="(prefers-color-scheme: dark)" srcset="https://github.com/EduardoPerez003/DropFile/raw/main/docs/fr/demo.gif">
+    <img src="https://github.com/EduardoPerez003/DropFile/raw/main/docs/fr/demo.gif" width="640" alt="Glisser un fichier, appuyer sur Maj et le déposer sur PNG">
   </picture>
 </p>
 
@@ -44,8 +44,8 @@ Téléchargez `DropFile.exe` depuis la dernière version et lancez-le. Il n'y a 
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/fr/modes.gif">
-    <img src="docs/fr/modes.gif" width="640" alt="Les trois modes de la roue">
+    <source media="(prefers-color-scheme: dark)" srcset="https://github.com/EduardoPerez003/DropFile/raw/main/docs/fr/modes.gif">
+    <img src="https://github.com/EduardoPerez003/DropFile/raw/main/docs/fr/modes.gif" width="640" alt="Les trois modes de la roue">
   </picture>
 </p>
 
@@ -59,8 +59,8 @@ Téléchargez `DropFile.exe` depuis la dernière version et lancez-le. Il n'y a 
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/fr/apps.gif">
-    <img src="docs/fr/apps.gif" width="640" alt="Barre d'apps : maintenez le clic, appuyez sur Maj et relâchez sur une app">
+    <source media="(prefers-color-scheme: dark)" srcset="https://github.com/EduardoPerez003/DropFile/raw/main/docs/fr/apps.gif">
+    <img src="https://github.com/EduardoPerez003/DropFile/raw/main/docs/fr/apps.gif" width="640" alt="Barre d'apps : maintenez le clic, appuyez sur Maj et relâchez sur une app">
   </picture>
 </p>
 
@@ -76,8 +76,8 @@ Ajoutez jusqu'à **10 apps** (en plus du Terminal) dans *Paramètres → Raccour
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/fr/formats.gif">
-    <img src="docs/fr/formats.gif" width="640" alt="Formats">
+    <source media="(prefers-color-scheme: dark)" srcset="https://github.com/EduardoPerez003/DropFile/raw/main/docs/fr/formats.gif">
+    <img src="https://github.com/EduardoPerez003/DropFile/raw/main/docs/fr/formats.gif" width="640" alt="Formats">
   </picture>
 </p>
 
@@ -96,8 +96,8 @@ Ajoutez jusqu'à **10 apps** (en plus du Terminal) dans *Paramètres → Raccour
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/fr/themes.gif">
-    <img src="docs/fr/themes.gif" width="640" alt="Personnalisez-la">
+    <source media="(prefers-color-scheme: dark)" srcset="https://github.com/EduardoPerez003/DropFile/raw/main/docs/fr/themes.gif">
+    <img src="https://github.com/EduardoPerez003/DropFile/raw/main/docs/fr/themes.gif" width="640" alt="Personnalisez-la">
   </picture>
 </p>
 
@@ -109,8 +109,8 @@ Une application, deux éditions. Sans licence, DropFile fonctionne en **Base** (
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/fr/license.gif">
-    <img src="docs/fr/license.gif" width="640" alt="Base et Premium">
+    <source media="(prefers-color-scheme: dark)" srcset="https://github.com/EduardoPerez003/DropFile/raw/main/docs/fr/license.gif">
+    <img src="https://github.com/EduardoPerez003/DropFile/raw/main/docs/fr/license.gif" width="640" alt="Base et Premium">
   </picture>
 </p>
 
