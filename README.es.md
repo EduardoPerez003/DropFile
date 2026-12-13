@@ -16,7 +16,7 @@
   </picture>
 </p>
 
-<p align="center">▶️ Mira el vídeo: <a href="docs/es/video-sonido.mp4">con sonido</a> · <a href="docs/es/video-simple.mp4">versión corta</a></p>
+<p align="center">▶️ Mira el vídeo: <a href="docs/es/video-sonido.mp4">con sonido</a> · <a href="docs/es/video-simple.mp4">sin sonido</a></p>
 
 ## Descargar
 

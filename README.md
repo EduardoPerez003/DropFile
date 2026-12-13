@@ -16,7 +16,7 @@
   </picture>
 </p>
 
-<p align="center">▶️ Watch the video: <a href="docs/en/video-sonido.mp4">with sound</a> · <a href="docs/en/video-simple.mp4">short version</a></p>
+<p align="center">▶️ Watch the video: <a href="docs/en/video-sonido.mp4">with sound</a> · <a href="docs/en/video-simple.mp4">silent version</a></p>
 
 ## Download
 
