@@ -49,8 +49,7 @@ Descarga `DropFile.exe` de la última versión y ejecútalo. No hay nada que ins
   </picture>
 </p>
 
-| | |
-|---|---|
+
 | **Convertir** | Cambia el formato de fotos, vídeo, audio, PDF, documentos y comprimidos. |
 | **Herramientas** | Comprimir, reducir, girar, blanco y negro, quitar metadatos, unir, dividir… |
 | **Acciones** | Mostrar en el Explorador, copiar la ruta, copiar o mover a una carpeta, abrir una terminal, poner de fondo. |
