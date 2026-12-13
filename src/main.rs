@@ -46,6 +46,8 @@ const TIMER_HIDE: usize = 1;
 const TIMER_DWELL: usize = 2;
 const TIMER_ANIM: usize = 3;
 const TIMER_LIC: usize = 4;
+const TIMER_DECIDE: usize = 5;
+const TIMER_POLL: usize = 6;
 const RUN_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
 
 // Estado que leen los hooks (deben ser rapidísimos, por eso son atómicos).
@@ -88,6 +90,10 @@ struct App {
     parent: Option<&'static Action>,
     hover: Option<usize>,
     in_center: bool,
+    /// Barra de apps (Shift sin archivos) en vez de la rueda de archivos
+    launcher: bool,
+    /// Esperando a ver si llegan archivos (arrastre) o no (barra de apps)
+    pending: bool,
     origin: (i32, i32),
     info: (String, String),
     theme: wheel::Theme,
@@ -105,6 +111,19 @@ thread_local! {
 /// Acceso corto al estado. Nunca se mantiene el préstamo durante llamadas a Windows.
 fn app<R>(f: impl FnOnce(&mut App) -> R) -> Option<R> {
     APP.with(|a| a.try_borrow_mut().ok().and_then(|mut g| g.as_mut().map(f)))
+}
+
+fn leak(s: &str) -> &'static str {
+    thread_local! { static C: RefCell<std::collections::HashMap<String, &'static str>> = RefCell::new(Default::default()); }
+    C.with(|c| *c.borrow_mut().entry(s.to_string()).or_insert_with(|| Box::leak(s.to_string().into_boxed_str())))
+}
+
+fn launcher_slots() -> Vec<Slot> {
+    let mut v = vec![Slot { label: "Terminal", action: &actions::LAUNCH, arg: "", has_sub: false }];
+    for (n, p) in settings::get().apps.iter().take(settings::MAX_APPS) {
+        v.push(Slot { label: leak(n), action: &actions::LAUNCH, arg: leak(p), has_sub: false });
+    }
+    v
 }
 
 fn slots_top(mode: Mode, files: &[PathBuf]) -> Vec<Slot> {
@@ -150,7 +169,7 @@ fn usable_mode(mut mode: Mode, files: &[PathBuf]) -> Mode {
 fn rebuild(a: &mut App) {
     a.parent = None;
     a.mode = usable_mode(a.mode, &a.files);
-    a.slots = slots_top(a.mode, &a.files);
+    a.slots = if a.launcher { launcher_slots() } else { slots_top(a.mode, &a.files) };
     a.hover = None;
     a.in_center = false;
     a.hov.clear();
@@ -186,7 +205,10 @@ fn redraw() {
         let mode_idx = Mode::ALL.iter().position(|m| *m == a.mode).unwrap_or(0);
         let hovered = a.hover.and_then(|i| a.slots.get(i).cloned());
         let mode_name = tr(a.mode.name()).to_string();
-        let (caps, big, small) = match (&hovered, a.parent) {
+        let (caps, big, small) = if a.launcher {
+            (tr("Barra de apps").to_string(), hovered.as_ref().map_or(tr("Apps").to_string(), |s| tr_dyn(s.label)), tr("Suelta para abrir").to_string())
+        } else {
+          match (&hovered, a.parent) {
             (Some(s), Some(p)) => (tr_dyn(p.label), tr_dyn(s.label), tr("Suelta para aplicar").to_string()),
             (Some(s), None) if s.has_sub => (mode_name, tr_dyn(s.label), tr("Espera para ver más").to_string()),
             (Some(s), None) => (
@@ -200,6 +222,7 @@ fn redraw() {
             ),
             (None, Some(p)) => (mode_name, tr_dyn(p.label), tr("Centro: volver").to_string()),
             (None, None) => (mode_name, a.info.0.clone(), a.info.1.clone()),
+          }
         };
         let locked = hovered.as_ref().is_some_and(|s| actions::is_premium(s.action)) && !license::premium();
         let spent = hovered.as_ref().is_some_and(|s| actions::is_limited(s.action)) && license::remaining() == 0;
@@ -228,7 +251,8 @@ fn redraw() {
         let e = (now.duration_since(a.mode_t0).as_secs_f32() / 0.30).min(1.0);
         busy |= open < 1.0 || e < 1.0;
         let fade = wheelgfx::ease_out_cubic(e);
-        let icons = a.slots.iter().map(|s| wheelgfx::icon_for(a.parent.map_or(s.label, |p| p.label))).collect();
+        let launcher = a.launcher;
+        let icons = a.slots.iter().map(|s| if launcher { if s.arg.is_empty() { "terminal" } else { "app" } } else { wheelgfx::icon_for(a.parent.map_or(s.label, |p| p.label)) }).collect();
         let view = wheel::View { labels, hover: a.hover, caps, big, small, mode_idx, theme: a.theme, icons, hov: a.hov.clone(), open, rot: (1.0 - fade) * 0.45, fade };
         (a.wheel, a.origin, view, busy, a.main)
     });
@@ -263,10 +287,10 @@ fn show_wheel() {
             return;
         }
     }
-    show_wheel_at(pt);
+    show_wheel_at(pt, true);
 }
 
-fn show_wheel_at(pt: POINT) {
+fn show_wheel_at(pt: POINT, pending: bool) {
     log("rueda: mostrar");
     unsafe {
         let theme = make_theme();
@@ -281,15 +305,21 @@ fn show_wheel_at(pt: POINT) {
         let start = Mode::ALL[settings::get().start_mode.min(2) as usize];
         let wnd = app(|a| {
             a.files.clear();
+            a.launcher = false;
+            a.pending = pending;
             a.theme = theme;
             a.mode = start;
             rebuild(a);
             a.info = describe(&a.files);
             a.origin = (x, y);
-            a.open_t0 = std::time::Instant::now();
-            a.wheel
+            // pendiente: invisible hasta saber si hay archivos (si llegan, on_enter la anima)
+            a.open_t0 = std::time::Instant::now() + std::time::Duration::from_secs(if pending { 3 } else { 0 });
+            (a.wheel, a.main)
         });
-        if let Some(wnd) = wnd {
+        if let Some((wnd, main)) = wnd {
+            if pending {
+                SetTimer(main, TIMER_DECIDE, 250, None);
+            }
             VISIBLE.store(true, Relaxed);
             let _ = ShowWindow(wnd, SW_SHOWNOACTIVATE);
             log("rueda: ventana visible");
@@ -304,7 +334,7 @@ pub(crate) fn preview_wheel() {
     unsafe {
         let (w, h) = (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN));
         hide_wheel();
-        show_wheel_at(POINT { x: w / 2, y: h / 2 });
+        show_wheel_at(POINT { x: w / 2, y: h / 2 }, false);
         if let Some(main) = app(|a| a.main) {
             SetTimer(main, TIMER_HIDE, 2600, None);
         }
@@ -315,12 +345,16 @@ fn hide_wheel() {
     log("rueda: ocultar");
     VISIBLE.store(false, Relaxed);
     if let Some((wnd, main)) = app(|a| {
+        a.launcher = false;
+        a.pending = false;
         rebuild(a);
         (a.wheel, a.main)
     }) {
         unsafe {
             let _ = KillTimer(main, TIMER_DWELL);
             let _ = KillTimer(main, TIMER_ANIM);
+            let _ = KillTimer(main, TIMER_DECIDE);
+            let _ = KillTimer(main, TIMER_POLL);
             let _ = ShowWindow(wnd, SW_HIDE);
         }
     }
@@ -332,11 +366,22 @@ pub fn on_enter(files: Vec<PathBuf>) {
     if files.is_empty() {
         return;
     }
-    app(|a| {
+    let main = app(|a| {
         a.info = describe(&files);
         a.files = files;
+        a.launcher = false;
+        if a.pending {
+            a.pending = false;
+            a.open_t0 = std::time::Instant::now();
+        }
         rebuild(a);
+        a.main
     });
+    if let Some(main) = main {
+        unsafe {
+            let _ = KillTimer(main, TIMER_DECIDE);
+        }
+    }
     redraw();
 }
 
@@ -640,7 +685,7 @@ unsafe fn main_proc_inner(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT
             LRESULT(0)
         }
         WM_CYCLE => {
-            if VISIBLE.load(Relaxed) {
+            if VISIBLE.load(Relaxed) && !app(|a| a.launcher).unwrap_or(false) {
                 app(|a| {
                     let mut m = next_mode(a.mode);
                     for _ in 0..Mode::ALL.len() {
@@ -663,12 +708,52 @@ unsafe fn main_proc_inner(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT
             LRESULT(0)
         }
         WM_BTNUP => {
+            if app(|a| a.launcher).unwrap_or(false) {
+                let mut pt = POINT::default();
+                let _ = GetCursorPos(&mut pt);
+                let slot = app(|a| hover_at(a, pt.x, pt.y).0.and_then(|i| a.slots.get(i).cloned())).flatten();
+                hide_wheel();
+                if let Some(slot) = slot {
+                    std::thread::spawn(move || {
+                        if let Err(e) = (slot.action.run)(&[], slot.arg) {
+                            let spec = toast::Spec { title: tr("No se pudo completar").to_string(), sub: tr_dyn(&e), kind: 1, files: vec![] };
+                            unsafe {
+                                let _ = PostMessageW(i2h(MAIN.load(Relaxed)), WM_JOB, WPARAM(0), LPARAM(Box::into_raw(Box::new(spec)) as isize));
+                            }
+                        }
+                    });
+                }
+                return LRESULT(0);
+            }
             // Si se soltó fuera de la rueda, esconderla poco después.
             SetTimer(hwnd, TIMER_HIDE, 700, None);
             LRESULT(0)
         }
         WM_TIMER => {
-            if w.0 == TIMER_DWELL {
+            if w.0 == TIMER_DECIDE {
+                let _ = KillTimer(hwnd, TIMER_DECIDE);
+                let go = VISIBLE.load(Relaxed) && app(|a| a.pending).unwrap_or(false);
+                if go && LDOWN.load(Relaxed) {
+                    app(|a| {
+                        a.pending = false;
+                        a.launcher = true;
+                        a.info = (tr("Apps").to_string(), String::new());
+                        a.open_t0 = std::time::Instant::now();
+                        rebuild(a);
+                    });
+                    SetTimer(hwnd, TIMER_POLL, 30, None);
+                    redraw();
+                } else if go {
+                    hide_wheel();
+                }
+            } else if w.0 == TIMER_POLL {
+                let mut pt = POINT::default();
+                if VISIBLE.load(Relaxed) && GetCursorPos(&mut pt).is_ok() {
+                    on_over(pt.x, pt.y);
+                } else {
+                    let _ = KillTimer(hwnd, TIMER_POLL);
+                }
+            } else if w.0 == TIMER_DWELL {
                 let _ = KillTimer(hwnd, TIMER_DWELL);
                 dwell_elapsed();
             } else if w.0 == TIMER_LIC {
@@ -774,7 +859,7 @@ unsafe fn key_hook_inner(code: i32, w: WPARAM, l: LPARAM) {
                     if !SHIFT_DOWN.swap(true, Relaxed) && !PAUSED.load(Relaxed) {
                         if VISIBLE.load(Relaxed) {
                             post(WM_CYCLE);
-                        } else if LDOWN.load(Relaxed) && MOVED.load(Relaxed) {
+                        } else if LDOWN.load(Relaxed) {
                             post(WM_SHOW);
                         }
                     }
@@ -881,7 +966,7 @@ unsafe fn run() -> Result<()> {
 
     let mode = Mode::Convert;
     APP.with(|a| {
-        *a.borrow_mut() = Some(App { main: main_wnd, wheel: wheel_wnd, icon, mode, files: vec![], slots: slots_top(mode, &[]), parent: None, hover: None, in_center: false, origin: (0, 0), info: (String::new(), String::new()), theme: make_theme(), hov: vec![], open_t0: std::time::Instant::now(), mode_t0: std::time::Instant::now(), last: std::time::Instant::now() })
+        *a.borrow_mut() = Some(App { main: main_wnd, wheel: wheel_wnd, icon, mode, files: vec![], slots: slots_top(mode, &[]), parent: None, hover: None, in_center: false, launcher: false, pending: false, origin: (0, 0), info: (String::new(), String::new()), theme: make_theme(), hov: vec![], open_t0: std::time::Instant::now(), mode_t0: std::time::Instant::now(), last: std::time::Instant::now() })
     });
 
     let target: IDropTarget = dropt::DropTarget.into();

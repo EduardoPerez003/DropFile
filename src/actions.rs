@@ -1059,6 +1059,18 @@ fn terminal(files: &[PathBuf], _: &str) -> R {
     Ok(Outcome::Message("Terminal abierta".into()))
 }
 
+/// Entrada de la barra de apps: arg vacío = Terminal, si no, la ruta de la app.
+pub static LAUNCH: Action = Action { label: "Apps", mode: Mode::Actions, kinds: ANY, run: launch, arg: "", sub: &[] };
+
+fn launch(_: &[PathBuf], arg: &str) -> R {
+    if arg.is_empty() {
+        sys::terminal(&known_folder("")?)?;
+    } else {
+        crate::license::open_url(arg);
+    }
+    Ok(Outcome::Message(String::new()))
+}
+
 fn wallpaper(files: &[PathBuf], _: &str) -> R {
     let first = images(files).next().ok_or("No hay imágenes")?;
     sys::wallpaper(first)?;

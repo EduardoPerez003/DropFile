@@ -78,6 +78,8 @@ enum Cmd {
     Buy,
     Open(usize),
     App(usize),
+    AddApp,
+    DelApp(usize),
 }
 
 struct Pal {
@@ -425,10 +427,56 @@ fn wheel_index(u: &Ui, p: (i32, i32)) -> Option<usize> {
     slice_at(u.edit.len(), p.0 as f32 - cx, p.1 as f32 - cy, ri, ro)
 }
 
+/// Diálogo de Windows para elegir el programa a añadir a la barra.
+fn pick_app(owner: HWND) -> Option<String> {
+    use windows::Win32::UI::Controls::Dialogs::*;
+    let es = settings::is_es();
+    let filter: Vec<u16> = format!("{}\0*.exe;*.lnk;*.bat;*.cmd\0*.*\0*.*\0\0", if es { "Programas" } else { "Programs" }).encode_utf16().collect();
+    let mut buf = vec![0u16; 1024];
+    let mut ofn = OPENFILENAMEW {
+        lStructSize: std::mem::size_of::<OPENFILENAMEW>() as u32,
+        hwndOwner: owner,
+        lpstrFilter: PCWSTR(filter.as_ptr()),
+        lpstrFile: PWSTR(buf.as_mut_ptr()),
+        nMaxFile: buf.len() as u32,
+        Flags: OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR,
+        ..Default::default()
+    };
+    if unsafe { GetOpenFileNameW(&mut ofn) }.as_bool() {
+        let n = buf.iter().position(|c| *c == 0).unwrap_or(buf.len());
+        Some(String::from_utf16_lossy(&buf[..n]))
+    } else {
+        None
+    }
+}
+
 fn click(c: Cmd) {
     let mut preview = false;
     let mut apply = false;
+    if c == Cmd::AddApp {
+        if let Some(owner) = with_ui(|u| u.hwnd) {
+            if let Some(p) = pick_app(owner) {
+                let name = std::path::Path::new(&p).file_stem().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+                settings::update(|s| {
+                    if s.apps.len() < settings::MAX_APPS {
+                        s.apps.push((name, p));
+                    }
+                });
+                crate::apply_settings();
+            }
+        }
+        return;
+    }
     with_ui(|u| match c {
+        Cmd::AddApp => {}
+        Cmd::DelApp(i) => {
+            settings::update(|s| {
+                if i < s.apps.len() {
+                    s.apps.remove(i);
+                }
+            });
+            apply = true;
+        }
         Cmd::Page(i) => {
             u.page = i;
             u.scroll = 0;
@@ -921,6 +969,38 @@ fn render(c: &mut Ctx, s: &Snap, st: &Settings) -> (i32, (f32, f32, f32, f32)) {
             let r = c.row(x0, y, cw, &tr("Tecla de la rueda"), &tr("Toca la tecla mientras arrastras para abrir la rueda; tócala otra vez para cambiar de modo."), c.seg_width(&labels) + c.px(10.0), 0);
             c.row_seg(&r, &labels, st.wheel_key as usize, &[Cmd::Pick(P::WheelKey, 0), Cmd::Pick(P::WheelKey, 1)]);
             y += r.bottom - r.top + c.px(8.0);
+
+            // barra de apps (clic mantenido + tecla, sin archivos)
+            let pad = c.px(18.0);
+            let desc = tr("Mantén el clic y toca Shift sin arrastrar ningún archivo para abrir una barra con la Terminal y tus apps (hasta 10).");
+            let (_, dh) = c.measure(desc, 1, cw - pad * 2);
+            let row_h = c.px(46.0);
+            let list_h = if st.apps.is_empty() { c.px(28.0) } else { st.apps.len() as i32 * row_h };
+            let card_h = c.px(37.0) + dh + c.px(14.0) + list_h + c.px(8.0) + c.px(38.0) + c.px(16.0);
+            c.card(rect(x0, y, cw, card_h));
+            c.text(&tr("Barra de apps"), rect(x0 + pad, y + c.px(14.0), cw - pad * 2, c.px(22.0)), 0, c.p.text, ALIGN_L);
+            c.text(desc, rect(x0 + pad, y + c.px(37.0), cw - pad * 2, dh + 2), 1, c.p.muted, DT_LEFT | DT_WORDBREAK);
+            let mut yy = y + c.px(37.0) + dh + c.px(14.0);
+            let ell = DRAW_TEXT_FORMAT(DT_LEFT.0 | DT_NOPREFIX.0 | DT_SINGLELINE.0 | DT_END_ELLIPSIS.0);
+            if st.apps.is_empty() {
+                c.text(&tr("Todavía no has añadido apps."), rect(x0 + pad, yy, cw - pad * 2, c.px(24.0)), 1, c.p.muted, ALIGN_L);
+            }
+            let rm = tr("Quitar");
+            let (rw, _) = c.measure(rm, 3, 0);
+            for (i, (name, path)) in st.apps.iter().enumerate() {
+                let tw = cw - pad * 2 - rw - c.px(16.0);
+                c.text(name, rect(x0 + pad, yy, tw, c.px(22.0)), 3, c.p.text, ell);
+                c.text(path, rect(x0 + pad, yy + c.px(22.0), tw, c.px(18.0)), 1, c.p.muted, ell);
+                let rr = rect(x0 + cw - pad - rw, yy + c.px(10.0), rw, c.px(24.0));
+                c.text(rm, rr, 3, c.p.accent, DT_RIGHT | DT_SINGLELINE | DT_VCENTER);
+                c.add_hit(rr, Cmd::DelApp(i));
+                yy += row_h;
+            }
+            if st.apps.is_empty() {
+                yy += c.px(28.0);
+            }
+            c.button(x0 + pad, yy + c.px(8.0), &tr("Añadir app"), true, st.apps.len() < settings::MAX_APPS, Cmd::AddApp);
+            y += card_h + c.px(8.0);
         }
         3 => {
             let intro = tr("Haz clic en una porción para ocultarla (otra vez para recuperarla). Arrastra una porción para moverla. Luego pulsa Guardar.");

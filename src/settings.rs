@@ -31,7 +31,11 @@ pub struct Settings {
     pub used_count: u32,
     /// "categoria.modo" -> ["PNG", "!JPG", ...] (con ! = oculta)
     pub layout: HashMap<String, Vec<String>>,
+    /// Apps de la barra (nombre, ruta); como mucho MAX_APPS
+    pub apps: Vec<(String, String)>,
 }
+
+pub const MAX_APPS: usize = 10;
 
 impl Default for Settings {
     fn default() -> Self {
@@ -52,6 +56,7 @@ impl Default for Settings {
             used_day: 0,
             used_count: 0,
             layout: HashMap::new(),
+            apps: vec![],
         }
     }
 }
@@ -88,6 +93,13 @@ fn parse(text: &str) -> Settings {
             "license" => s.license = v.to_string(),
             "used_day" => s.used_day = v.parse().unwrap_or(0),
             "used_count" => s.used_count = v.parse().unwrap_or(0),
+            "app" => {
+                if let Some((n, p)) = v.split_once('|') {
+                    if s.apps.len() < MAX_APPS && !p.is_empty() {
+                        s.apps.push((n.to_string(), p.to_string()));
+                    }
+                }
+            }
             _ => {
                 if let Some(name) = k.strip_prefix("layout.") {
                     s.layout.insert(name.to_string(), v.split(',').filter(|x| !x.is_empty()).map(|x| x.to_string()).collect());
@@ -105,6 +117,9 @@ fn serialize(s: &Settings) -> String {
         b(s.explorer_only), b(s.steady), b(s.notify), b(s.reveal), b(s.undo), s.lang, s.theme, b(s.accent), b(s.christmas), s.size, s.wheel_key, s.start_mode
     );
     out.push_str(&format!("license={}\nused_day={}\nused_count={}\n", s.license, s.used_day, s.used_count));
+    for (n, p) in &s.apps {
+        out.push_str(&format!("app={n}|{p}\n"));
+    }
     let mut keys: Vec<_> = s.layout.keys().collect();
     keys.sort();
     for k in keys {
@@ -313,6 +328,13 @@ const EN: &[(&str, &str)] = &[
     ("Deshacer", "Undo"),
     ("Cerrar", "Close"),
     ("Mismo sitio", "Same folder"),
+    ("Barra de apps", "Apps bar"),
+    ("Suelta para abrir", "Release to open"),
+    ("Añadir app", "Add app"),
+    ("Quitar", "Remove"),
+    ("Mantén el clic y toca Shift sin arrastrar ningún archivo para abrir una barra con la Terminal y tus apps (hasta 10).", "Hold the click and tap Shift without dragging a file to open a bar with the Terminal and your apps (up to 10)."),
+    ("Todavía no has añadido apps.", "You haven't added any apps yet."),
+    ("Apps", "Apps"),
     ("Deshecho", "Undone"),
     ("Movido a la Papelera", "Moved to the Recycle Bin"),
     ("No se pudo completar", "Couldn't finish"),
