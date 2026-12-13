@@ -12,6 +12,7 @@ mod license;
 mod licensecore;
 mod raster;
 mod settings;
+mod toast;
 mod ui;
 mod wheel;
 mod wheelgfx;
@@ -452,6 +453,9 @@ pub fn on_drop(files: Vec<PathBuf>, x: i32, y: i32) {
     }
     let main = h2i(main);
     std::thread::spawn(move || {
+        let size_in: u64 = files.iter().filter_map(|f| std::fs::metadata(f).ok()).map(|m| m.len()).sum();
+        let in_dir = files.first().and_then(|f| f.parent()).map(|p| p.to_path_buf());
+        let can_undo = slot.action.label != "Mover a"; // deshacer en "Mover a" mandaría el original a la Papelera
         let result = (slot.action.run)(&files, slot.arg);
         if let Ok(Outcome::Files(v)) = &result {
             if REVEAL.load(Relaxed) {
@@ -460,20 +464,26 @@ pub fn on_drop(files: Vec<PathBuf>, x: i32, y: i32) {
                 }
             }
         }
-        let (title, text) = match result {
-            Ok(Outcome::Files(v)) if v.len() == 1 => (
-                tr("Listo").to_string(),
-                format!(
-                    "{} {}",
-                    if settings::is_es() { "Creado:" } else { "Created:" },
-                    v[0].file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()
-                ),
-            ),
-            Ok(Outcome::Files(v)) => (tr("Listo").to_string(), format!("{} {}", v.len(), if settings::is_es() { "elementos creados" } else { "items created" })),
-            Ok(Outcome::Message(m)) => (tr("Listo").to_string(), tr_dyn(&m)),
-            Err(e) => ("DropFile".to_string(), e),
+        let lang = settings::lang_code();
+        let spec = match result {
+            Ok(Outcome::Files(v)) if !v.is_empty() => {
+                let name = v[0].file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+                let title = if v.len() == 1 {
+                    match lang { 0 => format!("{name} creado"), 1 => format!("{name} created"), _ => format!("{name} créé") }
+                } else {
+                    match lang { 0 => format!("{} elementos creados", v.len()), 1 => format!("{} items created", v.len()), _ => format!("{} éléments créés", v.len()) }
+                };
+                let size_out: u64 = v.iter().filter_map(|f| std::fs::metadata(f).ok()).map(|m| m.len()).sum();
+                let same = v[0].parent().map(|p| p.to_path_buf()) == in_dir;
+                let place = if same { tr("Mismo sitio").to_string() } else { v[0].parent().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().to_string()).unwrap_or_default() };
+                let sub = if size_in > 0 { format!("{place} · {} → {}", actions::human(size_in), actions::human(size_out)) } else { format!("{place} · {}", actions::human(size_out)) };
+                toast::Spec { title, sub, kind: 0, files: if can_undo { v } else { vec![] } }
+            }
+            Ok(Outcome::Files(_)) => toast::Spec { title: tr("Listo").to_string(), sub: String::new(), kind: 0, files: vec![] },
+            Ok(Outcome::Message(m)) => toast::Spec { title: tr("Listo").to_string(), sub: tr_dyn(&m), kind: 0, files: vec![] },
+            Err(e) => toast::Spec { title: tr("No se pudo completar").to_string(), sub: tr_dyn(&e), kind: 1, files: vec![] },
         };
-        let boxed = Box::into_raw(Box::new((title, text)));
+        let boxed = Box::into_raw(Box::new(spec));
         unsafe {
             let _ = PostMessageW(i2h(main), WM_JOB, WPARAM(0), LPARAM(boxed as isize));
         }
@@ -532,15 +542,8 @@ fn tray_data(hwnd: HWND) -> NOTIFYICONDATAW {
     NOTIFYICONDATAW { cbSize: std::mem::size_of::<NOTIFYICONDATAW>() as u32, hWnd: hwnd, uID: 1, ..Default::default() }
 }
 
-fn balloon(hwnd: HWND, title: &str, text: &str) {
-    let mut nid = tray_data(hwnd);
-    nid.uFlags = NIF_INFO;
-    nid.dwInfoFlags = NIIF_INFO;
-    copy_wide(&mut nid.szInfoTitle, title);
-    copy_wide(&mut nid.szInfo, text);
-    unsafe {
-        let _ = Shell_NotifyIconW(NIM_MODIFY, &nid);
-    }
+fn balloon(_hwnd: HWND, title: &str, text: &str) {
+    toast::show(toast::Spec { title: title.to_string(), sub: text.to_string(), kind: 2, files: vec![] });
 }
 
 fn reg(args: &[&str]) -> bool {
@@ -685,10 +688,9 @@ unsafe fn main_proc_inner(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT
             LRESULT(0)
         }
         WM_JOB => {
-            let boxed = Box::from_raw(l.0 as *mut (String, String));
-            let failed = boxed.0 == "DropFile";
-            if failed || NOTIFY.load(Relaxed) {
-                balloon(hwnd, &boxed.0, &boxed.1);
+            let spec = Box::from_raw(l.0 as *mut toast::Spec);
+            if spec.kind != 0 || NOTIFY.load(Relaxed) {
+                toast::show(*spec);
             }
             trim_memory();
             LRESULT(0)

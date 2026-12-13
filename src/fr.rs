@@ -53,6 +53,7 @@ pub const FR: &[(&str, &str)] = &[
     ("Fondo de pantalla cambiado", "Fond d'écran modifié"),
     ("Deshacer", "Annuler"),
     ("Cerrar", "Fermer"),
+    ("Mismo sitio", "Même dossier"),
     ("Deshecho", "Annulé"),
     ("Movido a la Papelera", "Déplacé dans la Corbeille"),
     ("No se pudo completar", "Impossible de terminer"),

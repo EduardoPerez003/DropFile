@@ -312,6 +312,7 @@ const EN: &[(&str, &str)] = &[
     ("Fondo de pantalla cambiado", "Wallpaper changed"),
     ("Deshacer", "Undo"),
     ("Cerrar", "Close"),
+    ("Mismo sitio", "Same folder"),
     ("Deshecho", "Undone"),
     ("Movido a la Papelera", "Moved to the Recycle Bin"),
     ("No se pudo completar", "Couldn't finish"),
