@@ -721,8 +721,8 @@ pub(crate) fn flyout_cmd(c: flyout::Cmd) {
             }
         }
         flyout::Cmd::Settings => ui::open(),
-        flyout::Cmd::About => ui::open_page(7),
-        flyout::Cmd::Help => ui::open_page(6),
+        flyout::Cmd::About => ui::open_page(6),
+        flyout::Cmd::Help => tutorial::show(),
         flyout::Cmd::Exit => unsafe {
             if let Some(main) = app(|a| a.main) {
                 let _ = DestroyWindow(main);
