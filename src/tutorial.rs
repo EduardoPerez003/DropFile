@@ -170,7 +170,7 @@ pub fn show() {
         let _ = ShowWindow(hwnd, SW_SHOW);
         let _ = SetForegroundWindow(hwnd);
         let _ = SetFocus(hwnd);
-        SetTimer(hwnd, 1, 40, None);
+        SetTimer(hwnd, 1, 16, None);
     }
 }
 
@@ -311,9 +311,18 @@ unsafe fn render(buf: &mut Buf, dc: HDC, k: f32, fonts: &[HFONT], step: usize, h
                 if dx < rad && dy < rad && (rad - dx).hypot(rad - dy) > rad {
                     continue;
                 }
-                let (sx, sy) = ((x * gw as i32 / fw).min(gw as i32 - 1) as usize, (y * gh as i32 / ih).min(gh as i32 - 1) as usize);
-                let i = (sy * gw as usize + sx) * 4;
-                buf.blend(fx + x, oy + y, (src[i], src[i + 1], src[i + 2]), 1.0);
+                // muestreo bilineal: nítido al tamaño original y suave si la pantalla pide ampliarlo
+                let (u, v) = (((x as f32 + 0.5) * gw as f32 / fw as f32 - 0.5).clamp(0.0, gw as f32 - 1.0), ((y as f32 + 0.5) * gh as f32 / ih as f32 - 0.5).clamp(0.0, gh as f32 - 1.0));
+                let (x0, y0) = (u as usize, v as usize);
+                let (x1, y1) = ((x0 + 1).min(gw as usize - 1), (y0 + 1).min(gh as usize - 1));
+                let (fu, fv) = (u - x0 as f32, v - y0 as f32);
+                let at = |sx: usize, sy: usize, c: usize| src[(sy * gw as usize + sx) * 4 + c] as f32;
+                let ch = |c: usize| {
+                    let top = at(x0, y0, c) * (1.0 - fu) + at(x1, y0, c) * fu;
+                    let bot = at(x0, y1, c) * (1.0 - fu) + at(x1, y1, c) * fu;
+                    (top * (1.0 - fv) + bot * fv) as u8
+                };
+                buf.blend(fx + x, oy + y, (ch(0), ch(1), ch(2)), 1.0);
             }
         }
     });
