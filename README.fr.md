@@ -121,7 +121,7 @@ Une application, deux éditions. Sans licence, DropFile fonctionne en **Base** (
 | Mode Actions (afficher, copier le chemin, copier / déplacer, terminal, fond d'écran) | Oui | Oui |
 | Conversion de PDF, vidéo, audio et documents | Non | Oui |
 | Archives (ZIP / TAR / TAR.GZ) et outils d'image | Non | Oui |
-| Barre d'apps (Terminal + jusqu'à 10 apps) | Oui | Oui |
+| Barre d'apps (Terminal + jusqu'à 10 apps) | Non | Oui |
 | Annuler, notifications, thèmes et langues | Oui | Oui |
 
 **Obtenir une licence :** ouvrez *Paramètres → Licence*, copiez le code de votre ordinateur, envoyez-le à [epcz.2008@gmail.com](https://mail.google.com/mail/?view=cm&fs=1&to=epcz.2008@gmail.com&su=Acheter+une+licence+DropFile&body=Bonjour,+je+m%E2%80%99appelle+%5BNom%5D+et+je+souhaite+acheter+une+licence+DropFile.%0A%0AVoici+mon+code+d%E2%80%99appareil+:+%5BCode+d%E2%80%99appareil+de+l%E2%80%99application%5D%0A%0AMerci+!) et collez la clé reçue. Les clés sont vérifiées sur votre ordinateur, sans connexion internet. Une licence peut être permanente ou limitée dans le temps, et valable pour un ordinateur, jusqu'à dix, ou n'importe quel PC.
