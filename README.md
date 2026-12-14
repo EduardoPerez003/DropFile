@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/logo.png" width="170" alt="DropFile icon">
+  <img src="docs/DropFile-256.png" width="170" alt="DropFile icon">
 </p>
 
 <h1 align="center">DropFile</h1>
