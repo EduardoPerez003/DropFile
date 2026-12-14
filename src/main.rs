@@ -13,6 +13,7 @@ mod licensecore;
 mod raster;
 mod settings;
 mod toast;
+mod tutorial;
 mod ui;
 mod wheel;
 mod wheelgfx;
@@ -720,23 +721,8 @@ pub(crate) fn flyout_cmd(c: flyout::Cmd) {
             }
         }
         flyout::Cmd::Settings => ui::open(),
-        flyout::Cmd::About => ui::open_page(6),
-        flyout::Cmd::Help => unsafe {
-            let key = if settings::get().wheel_key == 1 { "Ctrl" } else { "Shift" };
-            let (title, body) = if settings::is_es() {
-                (
-                    "Cómo usar DropFile",
-                    format!("1. Arrastra uno o varios archivos en el Explorador o el escritorio.\n2. Sin soltar, toca {key}: se abre la rueda.\n3. Suelta sobre la opción que quieras. El resultado aparece junto al original, que no se toca.\n\nToca {key} otra vez para cambiar entre Convertir, Herramientas y Acciones. Esc cancela. Mantén el cursor sobre una opción con ··· para ver más."),
-                )
-            } else {
-                (
-                    "How to use DropFile",
-                    format!("1. Drag one or more files in File Explorer or on the desktop.\n2. Without letting go, tap {key}: the wheel opens.\n3. Let go on the option you want. The result appears next to the original, which is never changed.\n\nTap {key} again to switch between Convert, Tools and Actions. Esc cancels. Rest on an option with ··· to see more."),
-                )
-            };
-            let (t, b) = (HSTRING::from(title), HSTRING::from(body));
-            MessageBoxW(None, &b, &t, MB_OK | MB_ICONINFORMATION);
-        },
+        flyout::Cmd::About => ui::open_page(7),
+        flyout::Cmd::Help => ui::open_page(6),
         flyout::Cmd::Exit => unsafe {
             if let Some(main) = app(|a| a.main) {
                 let _ = DestroyWindow(main);

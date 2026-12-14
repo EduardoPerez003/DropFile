@@ -15,7 +15,7 @@ use crate::actions::{self, Mode, CATS};
 use crate::raster::*;
 use crate::settings::{self, tr, tr_dyn, Settings};
 
-const PAGES: [&str; 7] = ["General", "Apariencia", "Atajos", "Rueda", "Licencia", "Más apps", "Acerca de"];
+const PAGES: [&str; 8] = ["General", "Apariencia", "Atajos", "Rueda", "Licencia", "Más apps", "Cómo usar", "Acerca de"];
 
 /// Mis otras apps (nombre, repositorio). Para añadir una, una línea más.
 const APPS: [(&str, &str); 1] = [("Shaker.IA", "Shaker.IA")];
@@ -69,6 +69,7 @@ enum Cmd {
     Cat(usize),
     WMode(usize),
     WheelArea,
+    Topic(usize),
     Save,
     UndoEdit,
     Reset,
@@ -117,6 +118,7 @@ pub struct Ui {
     fonts: Vec<HFONT>,
     k: f32,
     cat: usize,
+    tut: usize,
     wmode: usize,
     edit: Vec<(&'static str, bool)>,
     dirty: bool,
@@ -214,6 +216,7 @@ pub fn open() {
             fonts,
             k,
             cat: 0,
+            tut: 0,
             wmode: 0,
             edit: vec![],
             dirty: false,
@@ -228,6 +231,7 @@ pub fn open() {
         load_edit(&mut ui);
         UI.with(|u| *u.borrow_mut() = Some(ui));
         apply_title_bar(hwnd);
+        SetTimer(hwnd, 1, 40, None);
         let _ = ShowWindow(hwnd, SW_SHOW);
         let _ = SetForegroundWindow(hwnd);
     }
@@ -308,6 +312,15 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LR
             LRESULT(0)
         }
         WM_ERASEBKGND => LRESULT(1),
+        WM_TIMER => {
+            // anima el GIF del tutorial solo si se está viendo
+            if let Some(t) = with_ui(|u| (u.page == 6 && !IsIconic(hwnd).as_bool()).then_some(u.tut)).flatten() {
+                if crate::tutorial::tick(t) {
+                    let _ = InvalidateRect(hwnd, None, false);
+                }
+            }
+            LRESULT(0)
+        }
         WM_CTLCOLOREDIT => {
             // el campo de la clave con los colores de la tarjeta
             let p = palette(settings::is_dark(), &settings::get());
@@ -408,6 +421,8 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LR
             LRESULT(0)
         }
         WM_DESTROY => {
+            let _ = KillTimer(hwnd, 1);
+            crate::tutorial::stop();
             UI.with(|u| {
                 if let Some(ui) = u.borrow_mut().take() {
                     for f in ui.fonts {
@@ -477,6 +492,7 @@ fn click(c: Cmd) {
             });
             apply = true;
         }
+        Cmd::Topic(i) => u.tut = i,
         Cmd::Page(i) => {
             u.page = i;
             u.scroll = 0;
@@ -576,6 +592,7 @@ struct Snap {
     mouse: (i32, i32),
     k: f32,
     cat: usize,
+    tut: usize,
     wmode: usize,
     edit: Vec<(&'static str, bool)>,
     dirty: bool,
@@ -597,6 +614,7 @@ unsafe fn paint(hwnd: HWND) {
         mouse: u.mouse,
         k: u.k,
         cat: u.cat,
+        tut: u.tut,
         wmode: u.wmode,
         edit: u.edit.clone(),
         dirty: u.dirty,
@@ -837,6 +855,15 @@ fn nav_icon(c: &mut Ctx, page: usize, cx: f32, cy: f32, col: Rgb) {
             // cuadrícula de apps
             for (dx, dy) in [(-5.0, -5.0), (1.2, -5.0), (-5.0, 1.2), (1.2, 1.2)] {
                 b.rrect(cx + dx * k - 0.8 * k, cy + dy * k - 0.8 * k, 5.6 * k, 5.6 * k, 1.4 * k, col, 1.0);
+            }
+        }
+        6 => {
+            // reproducir: aro con triángulo
+            ring(b, cx, cy, 8.2 * k, 1.8 * k);
+            for i in 0..6 {
+                let t = i as f32 / 5.0;
+                let (x, h) = (cx - 2.4 * k + t * 5.6 * k, 4.4 * k * (1.0 - t));
+                b.line(x, cy - h, x, cy + h, 1.6 * k, col, 1.0);
             }
         }
         _ => {
@@ -1169,6 +1196,54 @@ fn render(c: &mut Ctx, s: &Snap, st: &Settings) -> (i32, (f32, f32, f32, f32)) {
                 c.button(r.right - c.measure(&tr("Obtener"), 3, 0).0 - c.px(40.0) - c.px(14.0), r.top + (ch - c.px(38.0)) / 2, &tr("Obtener"), false, true, Cmd::App(i));
             }
             y += ((APPS.len() + cols - 1) / cols) as i32 * (ch + gap);
+        }
+        6 => {
+            let topics = [tr("Empezar"), tr("Modos"), tr("Barra de apps"), tr("Formatos"), tr("Temas"), tr("Licencia")];
+            let (mut bx, gap) = (x0, c.px(8.0));
+            for (i, t) in topics.iter().enumerate() {
+                let bw = c.measure(t, 3, 0).0 + c.px(40.0);
+                if bx + bw > x0 + cw {
+                    bx = x0;
+                    y += c.px(46.0);
+                }
+                bx += c.button(bx, y, t, i == s.tut, true, Cmd::Topic(i)) + gap;
+            }
+            y += c.px(54.0);
+            // el GIF, escalado al ancho con esquinas redondas
+            let (fw, fh) = (cw, cw * 9 / 16);
+            let r = rect(x0, y, fw, fh);
+            c.card(r);
+            crate::tutorial::with_frame(|gw, gh, src| {
+                let rad = c.px(14.0) as f32;
+                let (iw, ih) = (fw - 2, (fh - 2).min(((fw - 2) as f32 * gh as f32 / gw as f32) as i32));
+                let (ox, oy) = (x0 + 1 + (fw - 2 - iw) / 2, y + 1 + (fh - 2 - ih) / 2);
+                for py in 0..ih {
+                    for px in 0..iw {
+                        let (dx, dy) = ((px as f32).min((iw - 1 - px) as f32), (py as f32).min((ih - 1 - py) as f32));
+                        if dx < rad && dy < rad && (rad - dx).hypot(rad - dy) > rad {
+                            continue;
+                        }
+                        let (sx, sy) = ((px * gw as i32 / iw).min(gw as i32 - 1) as usize, (py * gh as i32 / ih).min(gh as i32 - 1) as usize);
+                        let i = (sy * gw as usize + sx) * 4;
+                        c.buf.blend(ox + px, oy + py, (src[i], src[i + 1], src[i + 2]), 1.0);
+                    }
+                }
+            });
+            y += fh + c.px(18.0);
+            let descs = [
+                "Arrastra uno o varios archivos y, sin soltar, toca Shift: se abre la rueda (puedes cambiarlo a Ctrl en Atajos). Suelta sobre la opción que quieras y el resultado aparece junto al original, que no se toca. Esc cancela.",
+                "Toca Shift otra vez para cambiar entre Convertir, Herramientas y Acciones. Deja el cursor sobre una opción con ··· para ver más variantes.",
+                "Mantén el clic sin ningún archivo y toca Shift: aparece la barra con Terminal y tus apps (hasta 10). Añádelas en Ajustes → Atajos y suelta sobre una para abrirla.",
+                "Imágenes, vídeo, audio, documentos y archivos comprimidos: DropFile convierte entre los formatos más habituales, todo en tu equipo y sin subir nada.",
+                "En Apariencia eliges el tema (claro, oscuro o Superoscuro) y el idioma. La rueda y la tarjeta de resultado se adaptan solas.",
+                "Con una licencia Premium se quitan los límites y se activan todas las funciones. Introduce la clave en Licencia.",
+            ];
+            c.text(&topics[s.tut.min(5)], rect(x0, y, cw, c.px(26.0)), 0, c.p.text, ALIGN_L);
+            y += c.px(30.0);
+            let d = tr_dyn(descs[s.tut.min(5)]);
+            let (_, dh) = c.measure(&d, 1, cw);
+            c.text(&d, rect(x0, y, cw, dh + 2), 1, c.p.muted, DT_LEFT | DT_WORDBREAK);
+            y += dh + c.px(10.0);
         }
         _ => {
             let r = rect(x0, y, cw, c.px(190.0));
