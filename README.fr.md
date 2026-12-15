@@ -144,4 +144,4 @@ Créé par **Eduardo Perez** · [GitHub](https://github.com/EduardoPerez003) · 
 
 ## Licence
 
-Ceci est une version d'essai gratuite ; pour toutes les fonctions, contactez l'auteur à [epcz.2008@gmail.com](https://mail.google.com/mail/?view=cm&fs=1&to=epcz.2008@gmail.com&su=Acheter+une+licence+DropFile&body=Bonjour,+je+m%E2%80%99appelle+%5BNom%5D+et+je+souhaite+acheter+une+licence+DropFile.%0A%0AVoici+mon+code+d%E2%80%99appareil+:+%5BCode+d%E2%80%99appareil+de+l%E2%80%99application%5D%0A%0AMerci+!). Contourner les restrictions de Premium ou redistribuer des versions modifiées qui le font n'est pas autorisé.
+Ceci est une version d'essai gratuite ; pour toutes les fonctions, contactez l'auteur à [epcz.2008@gmail.com](https://mail.google.com/mail/?view=cm&fs=1&to=epcz.2008@gmail.com&su=Acheter+une+licence+DropFile&body=Bonjour,+je+m%E2%80%99appelle+%5BNom%5D+et+je+souhaite+acheter+une+licence+DropFile.%0A%0AVoici+mon+code+d%E2%80%99appareil+:+%5BCode+d%E2%80%99appareil+de+l%E2%80%99application%5D%0A%0AMerci+!). Contourner les restrictions de Premium ou redistribuer des versions modifiées qui le font n'est pas autorisé. 
