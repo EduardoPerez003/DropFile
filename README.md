@@ -120,7 +120,8 @@ One app, two editions. Without a license, DropFile runs as **Base** (free trial)
 | Actions mode (reveal, copy path, copy / move, terminal, wallpaper) | Yes | Yes |
 | PDF, video, audio and document conversions | No | Yes |
 | Archives (ZIP / TAR / TAR.GZ) and image tools | No | Yes |
-| Apps bar (Terminal + up to 10 apps) | No | Yes |
+| Apps bar with Terminal | Yes | Yes |
+| Add your own apps to the bar (up to 10) | No | Yes |
 | Undo, notifications, themes and languages | Yes | Yes |
 
 **Getting a license:** open *Settings → License*, copy your machine code, send it to [epcz.2008@gmail.com](https://mail.google.com/mail/?view=cm&fs=1&to=epcz.2008@gmail.com&su=Purchase+DropFile+License&body=Hello,+my+name+is+%5BName%5D,+and+I+am+interested+in+purchasing+a+DropFile+license.%0A%0AHere+is+my+device+code:+%5BApp+device+code%5D%0A%0AThank+you!) and paste the key you receive. Keys are checked on your computer, with no internet connection. A license can be permanent or time-limited, and valid for one computer, up to ten, or any PC.
