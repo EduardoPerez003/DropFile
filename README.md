@@ -143,4 +143,4 @@ Made by **Eduardo Perez** · [GitHub](https://github.com/EduardoPerez003) · [Li
 
 ## License
 
-This is a free trial version; for all features, contact the author at [epcz.2008@gmail.com](https://mail.google.com/mail/?view=cm&fs=1&to=epcz.2008@gmail.com&su=Purchase+DropFile+License&body=Hello,+my+name+is+%5BName%5D,+and+I+am+interested+in+purchasing+a+DropFile+license.%0A%0AHere+is+my+device+code:+%5BApp+device+code%5D%0A%0AThank+you!). Bypassing the Premium restrictions, or redistributing modified versions that do so, is not permitted.
+This is a free trial version; for all features, contact the author at [epcz.2008@gmail.com](https://mail.google.com/mail/?view=cm&fs=1&to=epcz.2008@gmail.com&su=Purchase+DropFile+License&body=Hello,+my+name+is+%5BName%5D,+and+I+am+interested+in+purchasing+a+DropFile+license.%0A%0AHere+is+my+device+code:+%5BApp+device+code%5D%0A%0AThank+you!). Bypassing the Premium restrictions, or redistributing modified versions that do so, is not permitted. 
