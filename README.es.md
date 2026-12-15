@@ -143,4 +143,4 @@ Hecho por **Eduardo Perez** · [GitHub](https://github.com/EduardoPerez003) · [
 
 ## Licencia
 
-Esta es una versión de prueba gratuita; para todas las funciones, contacta con el autor en [epcz.2008@gmail.com](https://mail.google.com/mail/?view=cm&fs=1&to=epcz.2008@gmail.com&su=Adquirir+licencia+DropFile&body=Hola,+soy+%5BNombre%5D,+estoy+interesado+en+comprar+una+licencia+de+DropFile.%0A%0AEste+es+mi+c%C3%B3digo+de+equipo:+%5BCodigo+de+equipo+de+la+app%5D%0A%0A%C2%A1Gracias!). No está permitido saltarse las restricciones de Premium ni redistribuir versiones modificadas que lo hagan.
+Esta es una versión de prueba gratuita; para todas las funciones, contacta con el autor en [epcz.2008@gmail.com](https://mail.google.com/mail/?view=cm&fs=1&to=epcz.2008@gmail.com&su=Adquirir+licencia+DropFile&body=Hola,+soy+%5BNombre%5D,+estoy+interesado+en+comprar+una+licencia+de+DropFile.%0A%0AEste+es+mi+c%C3%B3digo+de+equipo:+%5BCodigo+de+equipo+de+la+app%5D%0A%0A%C2%A1Gracias!). No está permitido saltarse las restricciones de Premium ni redistribuir versiones modificadas que lo hagan. 
